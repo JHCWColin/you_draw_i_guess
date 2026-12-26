@@ -144,10 +144,11 @@ function acceptLetter(letter) {
 window.addEventListener('keydown', event => {
   if (event.ctrlKey || event.altKey || event.metaKey) return;
   const state = stage.dataset.state;
-  const key = event.key;
+  // With Num Lock off the keypad reports Insert/PageUp instead of 0/9.
+  const key = /^Numpad[09]$/.test(event.code) ? event.code.slice(-1) : event.key;
   const letter = /^[a-z]$/i.test(key) ? key :
     (/^Key[A-Z]$/.test(event.code) ? event.code.slice(-1) : '');
-  if (!letter && ![' ', 'Enter', 'Escape', 'F8'].includes(key)) return;
+  if (!letter && ![' ', 'Enter', '0', '9'].includes(key)) return;
   // Never let a focused toolbar button consume the host's Space or Enter.
   event.preventDefault();
   if (event.repeat) return;
@@ -159,9 +160,9 @@ window.addEventListener('keydown', event => {
       selectArtist();
       cue('select');
     }
-  } else if (key === 'Escape') {
+  } else if (key === '0') {
     if (['intro', 'drawing', 'pause'].includes(state)) selectArtist();
-  } else if (key === 'F8') {
+  } else if (key === '9') {
     if (state === 'drawing') {
       stopClock();
       enter('pause');

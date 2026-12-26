@@ -184,6 +184,19 @@ h2 { font-size: min(10vmin, 8vw); line-height: 1.4; }
 :is([data-state="drawing"], [data-state="pause"]) :is(#paper, #clock),
 [data-state="drawing"] :is(#letter-count, #tools) { display: block; }
 #paper { background: black; cursor: crosshair; }
+#paper.erasing { cursor: none; }
+#eraser-guides { position: absolute; inset: 0; pointer-events: none; }
+.eraser-dot {
+  position: absolute;
+  aspect-ratio: 1;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #d9ecff42;
+  box-shadow: 0 0 0 1px #000b;
+  pointer-events: none;
+}
+#eraser-guides .eraser-dot { top: 0; left: 0; translate: -50% -50%; }
+#eraser-sample { bottom: calc(100% + 14px); left: 50%; translate: -50% 0; }
 #clock, #letter-count {
   position: absolute;
   top: 2.6vmin;

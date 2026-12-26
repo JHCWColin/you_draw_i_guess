@@ -9,6 +9,9 @@ const board = (() => {
   const eraser = get('eraser');
   const sizes = get('sizes');
   const slider = get('size');
+  const sample = get('eraser-sample');
+  const guides = get('eraser-guides');
+  const dots = new Map();
   const confirm = get('confirm');
   const colors = [
     ['白色', '#ffffff'], ['红色', '#ff525d'], ['橙色', '#ff9738'], ['黄色', '#ffe045'],
@@ -24,6 +27,36 @@ const board = (() => {
   const history = [];
   const redo = [];
   let segments = [];
+
+  function hideDot(id) {
+    dots.get(id)?.remove();
+    dots.delete(id);
+  }
+
+  function clearDots() {
+    guides.replaceChildren();
+    dots.clear();
+  }
+
+  // Keep the overlay separate from both the drawing history and the result image.
+  function positionDot(event, stroke) {
+    const id = event.pointerId;
+    const hovering = erasing && event.pointerType !== 'touch';
+    if (!enabled || !(stroke ? stroke.erase : hovering)) {
+      hideDot(id);
+      return;
+    }
+    let dot = dots.get(id);
+    if (!dot) {
+      dot = document.createElement('div');
+      dot.className = 'eraser-dot';
+      guides.append(dot);
+      dots.set(id, dot);
+    }
+    const diameter = stroke ? stroke.width * Math.min(innerWidth, innerHeight) : eraserWidth;
+    dot.style.width = diameter + 'px';
+    dot.style.transform = `translate(${event.clientX}px, ${event.clientY}px)`;
+  }
 
   function renderSegment(segment) {
     const { stroke, from, to } = segment;
@@ -55,6 +88,7 @@ const board = (() => {
   }
 
   function resize() {
+    clearDots();
     const density = Math.min(devicePixelRatio, 2);
     paper.width = Math.round(innerWidth * density);
     paper.height = Math.round(innerHeight * density);
@@ -101,10 +135,14 @@ const board = (() => {
     pointers.set(event.pointerId, pointer);
     addStroke(stroke);
     draw(pointer, event);
+    positionDot(event, stroke);
   });
 
+  paper.addEventListener('pointerenter', event => positionDot(event, pointers.get(event.pointerId)?.stroke));
+  paper.addEventListener('pointerleave', event => hideDot(event.pointerId));
   paper.addEventListener('pointermove', event => {
     const pointer = pointers.get(event.pointerId);
+    positionDot(event, pointer?.stroke);
     if (!pointer) return;
     const samples = event.getCoalescedEvents?.();
     if (samples?.length) {
@@ -117,6 +155,8 @@ const board = (() => {
     if (!pointer) return;
     if (event.type === 'pointerup') draw(pointer, event);
     pointers.delete(event.pointerId);
+    if (event.type === 'pointerup') positionDot(event);
+    else hideDot(event.pointerId);
     updateHistory();
   }
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
@@ -133,6 +173,12 @@ const board = (() => {
   function setTool(erase) {
     closePopups();
     erasing = erase;
+    paper.classList.toggle('erasing', erase);
+    for (const id of dots.keys()) {
+      if (!pointers.has(id)) hideDot(id);
+    }
+    sample.hidden = !erase;
+    sample.style.width = eraserWidth + 'px';
     pen.setAttribute('aria-pressed', String(!erase));
     eraser.setAttribute('aria-pressed', String(erase));
     [...get('colors').children].forEach((button, i) => {
@@ -166,8 +212,13 @@ const board = (() => {
     get('thickness').setAttribute('aria-expanded', String(open));
   };
   slider.oninput = () => {
-    if (erasing) eraserWidth = slider.valueAsNumber;
-    else brushWidth = slider.valueAsNumber;
+    if (erasing) {
+      eraserWidth = slider.valueAsNumber;
+      sample.style.width = eraserWidth + 'px';
+      for (const [id, dot] of dots) {
+        if (!pointers.has(id)) dot.style.width = eraserWidth + 'px';
+      }
+    } else brushWidth = slider.valueAsNumber;
     get('size-value').value = slider.value;
   };
 
@@ -212,6 +263,7 @@ const board = (() => {
   function setEnabled(value) {
     enabled = value;
     pointers.clear();
+    clearDots();
     closePopups();
     updateHistory();
   }

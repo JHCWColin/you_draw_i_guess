@@ -47,10 +47,12 @@
         <div class="loading-line"></div>
       </section>
       <canvas id="paper" aria-label="绘画区"></canvas>
+      <div id="eraser-guides" aria-hidden="true"></div>
       <output id="letter-count" aria-label="已输入字母数"></output>
       <time id="clock">00:00</time>
       <div id="tools">
         <div id="sizes" hidden>
+          <div id="eraser-sample" class="eraser-dot" aria-hidden="true" hidden></div>
           <span id="size-label">画笔粗细</span>
           <input id="size" aria-labelledby="size-label" type="range" min="2" max="40" step="1" value="7">
           <output id="size-value" for="size">7</output>
@@ -84,7 +86,7 @@
       </div>
       <section class="scene" id="pause">
         <h2>已暂停</h2>
-        <p class="prompt">按 <kbd>F8</kbd> 继续作画</p>
+        <p class="prompt">按 <kbd>9</kbd> 继续作画</p>
       </section>
       <div id="green-glow" aria-hidden="true"></div>
       <canvas id="fireworks" aria-hidden="true"></canvas>

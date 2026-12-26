@@ -39,9 +39,9 @@ async function test() {
   const state = async expected => assert.equal(await run('stage.dataset.state'), expected);
   const content = id => run(`document.getElementById("${id}").textContent`);
   const click = id => run(`document.getElementById("${id}").click()`);
-  const key = async key => {
+  const key = async (key, code = '') => {
     for (const type of ['keyDown', 'keyUp']) {
-      await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key });
+      await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code });
     }
   };
   const typeName = async name => {
@@ -54,6 +54,12 @@ async function test() {
   };
   const touch = (type, touchPoints) =>
     web.debugger.sendCommand('Input.dispatchTouchEvent', { type, touchPoints });
+  const hover = (x, y) =>
+    web.debugger.sendCommand('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  const dots = () => run(`Array.from(document.querySelectorAll('#eraser-guides .eraser-dot'), dot => {
+    const r = dot.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2, r.width, r.height];
+  })`);
   const pixel = (id, x, y) =>
     run(`Array.from(document.getElementById('${id}').getContext('2d').getImageData(${x},${y},1,1).data)`);
 
@@ -91,6 +97,11 @@ async function test() {
   await state('intro');
   assert.equal(await content('artist'), mediumName);
   await key('Escape');
+  await state('intro');
+  await key('0');
+  await state('select');
+  await typeName(medium);
+  await key('Insert', 'Numpad0');
   await state('select');
   await typeName(long);
   await sleep(550);
@@ -110,8 +121,23 @@ async function test() {
   assert.deepEqual(await pixel('paper', 200, 180), [255,255,255,255]);
   assert.deepEqual(await pixel('paper', 200, 300), [255,255,255,255]);
   await click('eraser');
+  await hover(400, 220);
+  assert.deepEqual(await dots(), [[400, 220, 48, 48]]);
+  await click('thickness');
+  await run("document.getElementById('size').value=64; document.getElementById('size').dispatchEvent(new Event('input'))");
+  assert.equal(await run("document.getElementById('eraser-sample').getBoundingClientRect().width"), 64);
+  assert.deepEqual(await dots(), [[400, 220, 64, 64]]);
+  await hover(640, 700);
+  assert.deepEqual(await dots(), []);
   await touch('touchStart', [{ x: 200, y: 180 }]);
+  assert.deepEqual(await dots(), [[200, 180, 64, 64]]);
+  await snap('eraser');
+  await touch('touchMove', [{ x: 200, y: 212 }]);
+  assert.deepEqual(await dots(), [[200, 212, 64, 64]]);
   await touch('touchEnd', []);
+  assert.deepEqual(await dots(), []);
+  assert.equal((await pixel('paper', 169, 180))[3], 0);
+  assert.equal((await pixel('paper', 167, 180))[3], 255);
   assert.equal((await pixel('paper', 200, 180))[3], 0);
   await click('undo');
   assert.equal((await pixel('paper', 200, 180))[3], 255);
@@ -131,6 +157,7 @@ async function test() {
   await touch('touchEnd', []);
   assert.deepEqual(await pixel('paper', 500, 360), [255,82,93,255]);
   await touch('touchStart', [{ x: 500, y: 350, radiusX: 40, radiusY: 40 }]);
+  assert.deepEqual(await dots(), [[500, 350, 80, 80]]);
   await touch('touchEnd', []);
   assert.equal((await pixel('paper', 500, 350))[3], 0);
   await click('undo');
@@ -141,14 +168,21 @@ async function test() {
   win.setSize(1280, 720);
   await sleep(1100);
   await key('F8');
+  await state('drawing');
+  await click('eraser');
+  await hover(300, 100);
+  assert.deepEqual(await dots(), [[300, 100, 64, 64]]);
+  await key('9');
   await state('pause');
+  assert.deepEqual(await dots(), []);
   const locked = await content('clock');
   assert.notEqual(locked, '00:00');
   await typeName(short);
   await sleep(1150);
   await state('pause');
   assert.equal(await content('clock'), locked);
-  await key('F8');
+  await key('PageUp', 'Numpad9');
+  await state('drawing');
   await typeName(short);
   await state('celebrating');
   await typeName(medium);

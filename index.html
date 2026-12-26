@@ -4,126 +4,35 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
-    <title>元旦联欢 · 你画我猜</title>
+    <title>元旦联欢晚会 · 游戏大厅</title>
     <link rel="stylesheet" href="screen.css">
-    <script defer src="roster.js"></script>
-    <script defer src="fireworks.js"></script>
-    <script defer src="board.js"></script>
-    <script defer src="screen.js"></script>
+    <link rel="stylesheet" href="menu.css">
+    <script defer src="sky.js"></script>
+    <script defer src="menu.js"></script>
   </head>
   <body>
-    <main id="stage" data-state="loading">
+    <main id="stage" data-state="menu">
       <div class="sky" aria-hidden="true">
         <div id="stars"></div>
         <div class="meteors"><i></i><i></i><i></i></div>
         <div id="ribbons"></div>
       </div>
-      <section class="scene" id="error">
-        <h2>请检查 questions.json</h2>
-        <p>请用双引号填写至少一道题，用英文逗号分隔。</p>
-        <p class="prompt">保存后按 <kbd>空格键</kbd> 重试</p>
-      </section>
-      <section class="scene" id="home">
-        <div class="festival">元旦联欢晚会</div>
+      <section class="scene" id="menu">
         <div class="title-art">
-          <img class="pencil" src="pencil.svg" alt="">
-          <h1><span>你</span><span>画</span><span>我</span><span>猜</span></h1>
           <img class="star" src="star.svg" alt="">
+          <h1><span>元</span><span>旦</span><span>联</span><span>欢</span><span>晚</span><span>会</span></h1>
           <svg class="swoosh" viewBox="0 0 700 70" aria-hidden="true">
             <path d="M6 63 Q214 1 671 14 Q704 16 675 24 L530 52 Q550 38 610 25 Q280 22 6 63" fill="#ff796e"/>
           </svg>
         </div>
-        <p class="prompt">按 <kbd>空格键</kbd> 开始游戏</p>
-      </section>
-      <section class="scene" id="select">
-        <div class="festival round"></div>
-        <h2>谁来作画？</h2>
-        <p>请输入选手姓名的拼音首字母</p>
-        <div id="dots" aria-hidden="true"></div>
-      </section>
-      <section class="scene" id="intro">
-        <div class="festival round"></div>
-        <h2>选手<span id="artist"></span>开始作画！</h2>
-        <div class="loading-line"></div>
-      </section>
-      <canvas id="paper" aria-label="绘画区"></canvas>
-      <div id="eraser-guides" aria-hidden="true"></div>
-      <output id="letter-count" aria-label="已输入字母数"></output>
-      <time id="clock">00:00</time>
-      <div id="tools">
-        <div id="sizes" hidden>
-          <div id="eraser-sample" class="eraser-dot" aria-hidden="true" hidden></div>
-          <span id="size-label">画笔粗细</span>
-          <input id="size" aria-labelledby="size-label" type="range" min="2" max="40" step="1" value="7">
-          <output id="size-value" for="size">7</output>
-        </div>
-        <div id="toolbar" role="toolbar" aria-label="画笔工具">
-          <button id="pen" aria-label="画笔" title="画笔">
-            <svg viewBox="0 0 24 24"><path d="m4 15 12-12q1.5-1.5 3 0l2 2q1.5 1.5 0 3L9 20l-6 1zM14 5l5 5M4 15l5 5"/></svg>
-          </button>
-          <div id="colors"></div>
-          <button id="thickness" aria-label="粗细调节" title="粗细调节" aria-expanded="false">
-            <svg viewBox="0 0 24 24"><path d="M3 5h18M3 11h18" /><path d="M3 12h18M3 18.5h18" stroke-width="4"/></svg>
-          </button>
-          <button id="eraser" aria-label="橡皮擦" title="橡皮擦">
-            <svg viewBox="0 0 24 24"><path d="m3 13 10-10q1-1 2 0l6 6q1 1 0 2l-10 10H8l-5-5q-1.5-1.5 0-3ZM7 9l8 8M11 21h11"/></svg>
-          </button>
-          <div class="divider"></div>
-          <button id="undo" aria-label="撤销" title="撤销">
-            <svg viewBox="0 0 24 24"><path d="m9 4-6 6 6 6M3 10h11a7 7 0 0 1 7 7v3"/></svg>
-          </button>
-          <button id="redo" aria-label="重做" title="重做">
-            <svg viewBox="0 0 24 24"><path d="m15 4 6 6-6 6M21 10H10a7 7 0 0 0-7 7v3"/></svg>
-          </button>
-          <button id="clear" aria-label="清空画板" title="清空画板">
-            <svg viewBox="0 0 24 24"><path d="M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3M10 10v7M14 10v7"/></svg>
-          </button>
-          <button id="fold" aria-label="收起工具栏" title="收起工具栏">
-            <svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg>
-          </button>
-        </div>
-        <button id="confirm" hidden>确认清空画板</button>
-      </div>
-      <section class="scene" id="pause">
-        <h2>已暂停</h2>
-        <p class="prompt">按 <kbd>9</kbd> 继续作画</p>
-      </section>
-      <div id="green-glow" aria-hidden="true"></div>
-      <canvas id="fireworks" aria-hidden="true"></canvas>
-      <section id="celebration">
-        <div>恭喜</div>
-        <div id="student-name"></div>
-        <div>回答正确！</div>
-      </section>
-      <section class="scene" id="missed">
-        <svg class="sad-star" viewBox="0 0 200 210" aria-hidden="true">
-          <g stroke="#162450" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
-            <path fill="#ffd575" d="M85 25q15-33 30 0l13 30 34 4q35 4 10 30l-24 23 6 34q5 33-26 17l-28-16-29 16q-30 16-25-17l6-34-24-23q-25-26 10-30l34-4z"/>
-            <path fill="#fff0ac" stroke="none" d="M85 32q13-32 23-13L65 159l-11 1 5-51-30-31q-8-10 9-13l39-5z"/>
-            <g class="sad-face" fill="none">
-              <path d="M60 91q9 6 18-3m44 0q9 9 18 3M89 117q11-11 22 0"/>
-              <path d="M55 102h12m66 0h12" stroke="#ff997d" stroke-width="7"/>
-              <path class="tear" fill="#89dbff" stroke-width="3" d="M138 94q-16 22 0 22t0-22z"/>
-            </g>
-          </g>
-        </svg>
-        <h2>差一点点！</h2>
-        <p>本轮无人答对</p>
-      </section>
-      <section class="scene" id="result">
-        <div class="festival round"></div>
-        <div class="recap">
-          <canvas id="artwork" aria-label="本轮作品"></canvas>
-          <div class="stats">
-            <h2 id="answer"></h2>
-            <dl>
-              <dt>绘画选手</dt><dd id="by"></dd>
-              <dt>回答正确</dt><dd id="winner"></dd>
-              <dt>本轮用时</dt><dd id="duration"></dd>
-            </dl>
-          </div>
-        </div>
-        <p class="prompt">按 <kbd>空格键</kbd> 进入下一轮</p>
+        <ol class="games" aria-label="游戏选择">
+          <li><kbd>1</kbd><img src="pencil.svg" alt=""><h2>你画我猜</h2></li>
+          <li><kbd>2</kbd><img src="masks.svg" alt=""><h2>你演我猜</h2></li>
+          <li><kbd>3</kbd><img src="pieces.svg" alt=""><h2>双人拼图</h2></li>
+          <li><kbd>4</kbd><img src="headphones.svg" alt=""><h2>听歌识曲</h2></li>
+          <li><kbd>5</kbd><img src="camera.svg" alt=""><h2>猜猜背</h2></li>
+        </ol>
+        <p class="festival">按对应数字键选择游戏</p>
       </section>
     </main>
   </body>

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>元旦双人拼图</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="../return.js"></script>
+  <script defer src="board.js"></script>
+  <script defer src="celebration.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>双人拼图</h1>
+      <span id="puzzle-size"></span>
+    </div>
+    <div class="race-controls">
+      <button id="start" class="primary" type="button" disabled>加载图片中…</button>
+      <button id="reset" type="button" disabled>重置</button>
+    </div>
+    <span class="exit"><kbd>Ctrl + Enter</kbd> 返回首页</span>
+  </header>
+
+  <main class="arena" aria-label="双人拼图区">
+    <section class="player left" aria-labelledby="left-name">
+      <header class="player-bar">
+        <div class="player-identity">
+          <h2 id="left-name">左方</h2>
+          <span class="player-status" aria-live="polite">等待开始</span>
+        </div>
+        <div class="player-stats">
+          <span class="progress"><span class="progress-label">拼合</span> <b>0</b><span class="progress-total"></span></span>
+          <span class="timer" aria-label="左方用时">00:00.00</span>
+        </div>
+      </header>
+      <div class="surface">
+        <canvas class="board-canvas" aria-label="左方拼图桌。拖动相邻拼片靠近并松手。"></canvas>
+        <canvas class="celebration" aria-hidden="true" hidden></canvas>
+        <div class="player-result" hidden></div>
+        <div class="countdown" hidden></div>
+      </div>
+    </section>
+
+    <section class="player right" aria-labelledby="right-name">
+      <header class="player-bar">
+        <div class="player-identity">
+          <h2 id="right-name">右方</h2>
+          <span class="player-status" aria-live="polite">等待开始</span>
+        </div>
+        <div class="player-stats">
+          <span class="progress"><span class="progress-label">拼合</span> <b>0</b><span class="progress-total"></span></span>
+          <span class="timer" aria-label="右方用时">00:00.00</span>
+        </div>
+      </header>
+      <div class="surface">
+        <canvas class="board-canvas" aria-label="右方拼图桌。拖动相邻拼片靠近并松手。"></canvas>
+        <canvas class="celebration" aria-hidden="true" hidden></canvas>
+        <div class="player-result" hidden></div>
+        <div class="countdown" hidden></div>
+      </div>
+    </section>
+    <section id="roulette" class="roulette" hidden aria-label="本局抽题">
+      <h2 aria-live="polite"></h2>
+      <div class="reel-window" aria-hidden="true">
+        <div class="reel"></div>
+        <div class="reel-marker"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="controls-hint">靠近相邻拼片后松手即可拼合 <span>·</span> 单指拖空白处平移 <span>·</span> 双指捏合缩放</footer>
+  <div id="load-error" role="alert" hidden>无法加载拼图图片，请检查 puzzle/assets 文件夹，按 Ctrl + Enter 返回首页后重试。</div>
+</body>
+</html>

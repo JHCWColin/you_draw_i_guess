@@ -5,9 +5,13 @@
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
+    "portable": "node portable.cjs",
     "test": "electron tests/kiosk.cjs"
   },
   "devDependencies": {
     "electron": "45.5.0"
+  },
+  "dependencies": {
+    "@vladmandic/face-api": "1.7.15"
   }
 }

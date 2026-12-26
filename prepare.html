@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'">
+  <title>猜猜背 · 准备照片</title>
+  <link rel="stylesheet" href="prepare.css">
+  <script defer src="node_modules/@vladmandic/face-api/dist/face-api.js"></script>
+  <script defer src="return.js"></script>
+  <script defer src="landmarks.js"></script>
+  <script defer src="prepare.js"></script>
+</head>
+<body>
+  <header><h1>猜猜背 · 准备照片</h1><select aria-label="选择照片"></select><span>Ctrl + Enter 返回首页</span></header>
+  <main>
+    <section><h2>在原图上拖动，自定义局部</h2><div id="source"><canvas id="photo"></canvas></div></section>
+    <section><h2>点击勾选可抽取的局部 <span id="count"></span></h2><div id="options"></div></section>
+  </main>
+  <footer><span id="status" role="status"></span><button id="previous">上一张</button><button id="next">下一张</button><button id="save">保存选择</button></footer>
+</body>
+</html>

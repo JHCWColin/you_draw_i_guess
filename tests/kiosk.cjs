@@ -4,23 +4,30 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
+const os = require('node:os');
 const { setTimeout: sleep } = require('node:timers/promises');
-const readQuestions = require('../questions.cjs');
+const root = process.env.KIOSK_TEST_APP || path.resolve(__dirname, '..');
+const listImages = require(path.join(root, 'puzzle/images.cjs'));
+const listTracks = require(path.join(root, 'tracks.cjs'));
+const tempMusic = fs.mkdtempSync(path.join(os.tmpdir(), 'kiosk-music-'));
 
 app.commandLine.appendSwitch('mute-audio');
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.disableHardwareAcceleration();
 
 async function test() {
-  require('../setup-roster.cjs')();
-  const questions = await readQuestions();
-  assert.ok(questions?.length);
-  let failLoad = false;
-  ipcMain.handle('read-questions', () => failLoad ? null : readQuestions());
+  require(path.join(root, 'setup-roster.cjs'))();
+  ipcMain.handle('puzzle:images', listImages);
+  const photoDir = path.join(tempMusic, 'photos');
+  fs.mkdirSync(photoDir);
+  const library = require(path.join(root, 'photos.cjs'))(photoDir);
+  ipcMain.handle('photos:list', library.list);
+  ipcMain.handle('photos:save', (_, data) => library.save(data));
+  ipcMain.handle('music:list', () => listTracks(tempMusic));
   const win = new BrowserWindow({
     show: false, width: 1280, height: 720, frame: false,
     webPreferences: {
-      preload: path.resolve(__dirname, '../preload.cjs'),
+      preload: path.join(root, 'preload.cjs'),
       contextIsolation: true, sandbox: true, nodeIntegration: false,
       offscreen: true, backgroundThrottling: false,
     },
@@ -33,7 +40,7 @@ async function test() {
       console.error(message);
     }
   });
-  await win.loadFile(path.resolve(__dirname, '../index.html'));
+  await win.loadFile(path.join(root, 'index.html'));
   web.debugger.attach('1.3');
   const run = code => web.executeJavaScript(code, true);
   const state = async expected => assert.equal(await run('stage.dataset.state'), expected);
@@ -41,8 +48,30 @@ async function test() {
   const click = id => run(`document.getElementById("${id}").click()`);
   const key = async (key, code = '') => {
     for (const type of ['keyDown', 'keyUp']) {
-      await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key, code });
+      const ctrl = key === 'Ctrl+Enter';
+      await web.debugger.sendCommand('Input.dispatchKeyEvent', { type, key: ctrl ? 'Enter' : key, code, modifiers: ctrl ? 2 : 0 });
     }
+  };
+  const until = async (condition, timeout = 5000) => {
+    const limit = Date.now() + timeout;
+    while (!await run(condition)) {
+      assert.ok(Date.now() < limit, 'Timeout: ' + condition);
+      await sleep(50);
+    }
+  };
+  const navigate = async (keyName, expected, code) => {
+    const loaded = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('Navigation failed: ' + keyName)), 5000);
+      web.once('did-finish-load', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    await key(keyName, code);
+    await loaded;
+    if (expected === 'puzzle') await until('!startButton.disabled', 20000);
+    else if (expected === 'prepare') await until("choices.size > 0", 20000);
+    else await until(`stage.dataset.state === '${expected}'`);
   };
   const typeName = async name => {
     for (const letter of name) await key(letter);
@@ -64,7 +93,19 @@ async function test() {
     run(`Array.from(document.getElementById('${id}').getContext('2d').getImageData(${x},${y},1,1).data)`);
 
   await sleep(1250);
-  await state('home');
+  await state('menu');
+  assert.equal(await run("document.querySelectorAll('.games li').length"), 5);
+  await snap('menu');
+  await touch('touchStart', [{ x: 640, y: 360 }]);
+  await touch('touchEnd', []);
+  await key(' ');
+  await key('Ctrl+Enter');
+  await state('menu');
+  win.setSize(1024, 768);
+  await sleep(250);
+  await snap('menu-4-3');
+  win.setSize(1280, 720);
+  await navigate('1', 'home');
   const entries = await run('Array.from(roster)');
   const [short, shortName] = entries.find(([code]) => code.length === 2);
   const [medium, mediumName] = entries.find(([code]) => code.length === 3);
@@ -96,7 +137,7 @@ async function test() {
   await typeName(medium.toUpperCase());
   await state('intro');
   assert.equal(await content('artist'), mediumName);
-  await key('Escape');
+  await key('2');
   await state('intro');
   await key('0');
   await state('select');
@@ -112,7 +153,6 @@ async function test() {
   await state('drawing');
   assert.equal(await moving(), false);
   assert.equal(await content('clock'), '00:00');
-  assert.equal(await content('answer'), '');
   assert.ok(await run("document.getElementById('toolbar').getBoundingClientRect().bottom === innerHeight"));
   await snap('drawing');
   await touch('touchStart', [{ id: 1, x: 100, y: 180 }, { id: 2, x: 100, y: 300 }]);
@@ -188,7 +228,6 @@ async function test() {
   await typeName(medium);
   await key(' ');
   assert.equal(await content('student-name'), shortName);
-  assert.equal(await content('answer'), '');
   const stopped = await content('clock');
   await sleep(650);
   await snap('celebration');
@@ -197,14 +236,12 @@ async function test() {
   assert.equal(await moving(), true);
   assert.equal(await content('winner'), shortName);
   assert.equal(await content('by'), longName);
-  assert.equal(await content('answer'), questions[0]);
   assert.equal(await content('duration'), stopped);
   assert.equal((await pixel('artwork', 200, 300))[3], 255);
   await sleep(400);
   await snap('result');
   await key(' ');
   await state('select');
-  assert.equal(await content('answer'), '');
   assert.equal((await pixel('paper', 200, 300))[3], 0);
   await typeName(medium);
   await sleep(2150);
@@ -219,31 +256,208 @@ async function test() {
   await key('Enter');
   await sleep(1250);
   await state('missed');
-  assert.equal(await content('answer'), '');
   await snap('missed');
   await sleep(1300);
   await state('result');
   assert.equal(await content('duration'), missedTime);
   assert.equal((await pixel('artwork', 600, 200))[3], 255);
   assert.equal(await content('winner'), '无人答对');
-  assert.equal(await content('answer'), questions[1 % questions.length]);
-  await run("questions = ['下雪天戴着红色围巾的企鹅在冰面上滑倒了']; showResult(null)");
-  assert.ok(await run("document.getElementById('answer').scrollHeight <= document.getElementById('answer').clientHeight"));
   await key(' ');
-  assert.match(await run("document.querySelector('.round').textContent"), /第 3 轮 · 第 1 题/);
-  failLoad = true;
-  await run('loadGame()');
-  await state('error');
-  failLoad = false;
+  assert.equal(await run("document.querySelector('.round').textContent"), '第 3 轮');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('1', 'home');
   await key(' ');
-  await sleep(200);
-  await state('home');
+  assert.equal(await run("document.querySelector('.round').textContent"), '第 1 轮');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('ArrowDown', 'home', 'Numpad2');
+  await sleep(1250);
+  await snap('acting-home');
+  assert.equal(await content('verb'), '演');
+  await key(' ');
+  await typeName(medium);
+  await key('0');
+  await state('select');
+  await typeName(long);
+  await until("stage.dataset.state === 'acting'");
+  await sleep(1150);
+  assert.equal(await content('performer'), longName);
+  assert.equal(await run("document.querySelector('#performance .round').textContent"), '第 1 轮');
+  assert.ok(await run("['paper','tools','clock'].every(id => !document.getElementById(id).offsetWidth)"));
+  assert.notEqual(await content('stage-time'), '00:00');
+  await snap('acting');
+  await key('9');
+  await state('pause');
+  const pausedTime = await content('stage-time');
+  await typeName(short);
+  await sleep(1100);
+  await state('pause');
+  assert.equal(await content('stage-time'), pausedTime);
+  await key('9');
+  await state('acting');
+  await typeName(short);
+  await state('celebrating');
+  await until("stage.dataset.state === 'result'");
+  assert.equal(await content('winner'), shortName);
+  assert.equal(await content('by'), longName);
+  assert.equal(await content('duration'), await content('stage-time'));
+  assert.equal(await run("document.getElementById('artwork').offsetWidth"), 0);
+  await sleep(500);
+  await snap('acting-result');
+  await key(' ');
+  await typeName(medium);
+  await until("stage.dataset.state === 'acting'");
+  await key('Enter');
+  await state('missed');
+  await until("stage.dataset.state === 'result'");
+  assert.equal(await content('winner'), '无人答对');
+  assert.equal(await run("document.querySelector('#result .round').textContent"), '第 2 轮');
+  await run("round = 999");
+  await key(' ');
+  await state('select');
+  assert.equal(await run("document.querySelector('.round').textContent"), '第 1000 轮');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('2', 'home');
+  await key(' ');
+  assert.equal(await run("document.querySelector('.round').textContent"), '第 1 轮');
+  await typeName(short);
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('4', 'home');
+  await sleep(1200);
+  await snap('music-home');
+  assert.equal(await run("document.querySelector('h1').textContent"), '听歌识曲');
+  fs.writeFileSync(path.join(tempMusic, 'ignored.txt'), '');
+  await key(' ');
+  await until("stage.dataset.state === 'music-error'");
+  assert.equal(await content('music-notice'), '还没有歌曲');
+  await sleep(500);
+  await snap('music-empty');
+  // MPEG-1 Layer III silence, 128 kbps at 44.1 kHz, with zero side information.
+  const frame = Buffer.alloc(417);
+  frame.set([0xff, 0xfb, 0x90, 0x00]);
+  const silence = Buffer.concat(Array(450).fill(frame));
+  const song = '2 测试 #50% & 第一次.现场';
+  fs.writeFileSync(path.join(tempMusic, song + '.MP3'), silence);
+  fs.writeFileSync(path.join(tempMusic, '10 下一首.mp3'), silence);
+  fs.writeFileSync(path.join(tempMusic, '1 读取失败.mp3'), 'invalid audio');
+  await key(' ');
+  await until("stage.dataset.state === 'music'");
+  await sleep(1150);
+  assert.notEqual(await content('stage-time'), '00:00');
+  assert.ok(!await run(`document.body.innerText.includes('${song}')`));
+  assert.equal(await content('recap-title'), '');
+  await snap('music');
+  await key('9');
+  await state('pause');
+  await key('9');
+  await until("stage.dataset.state === 'music'");
+  await key('0');
+  await until("stage.dataset.state === 'music'");
+  assert.equal(await content('stage-time'), '00:00');
+  await typeName(short);
+  await state('celebrating');
+  assert.equal(await content('recap-title'), '');
+  await until("stage.dataset.state === 'result'");
+  assert.equal(await content('recap-title'), song);
+  assert.equal(await content('winner'), shortName);
+  await sleep(500);
+  await snap('music-result');
+  await key(' ');
+  await until("stage.dataset.state === 'music'");
+  await key('Enter');
+  await state('missed');
+  await until("stage.dataset.state === 'result'");
+  assert.equal(await content('recap-title'), '10 下一首');
+  await key(' ');
+  await until("stage.dataset.state === 'music'");
+  assert.equal(await run('music.title'), song);
+  await navigate('Ctrl+Enter', 'menu');
+  const sampleDir = process.env.KIOSK_PHOTOS || path.join(root,'photos');
+  const names = fs.readdirSync(sampleDir).filter(n => /\.jpg$/i.test(n));
+  for (const n of names) fs.copyFileSync(path.join(sampleDir,n), path.join(photoDir,n));
+  await navigate('5','home');
+  await key(' ');
+  await until("stage.dataset.state === 'no-photos'");
+  await navigate('p','prepare');
+  await snap('prepare');
+  assert.equal(await run('selected().length'), 0);
+  await run("document.querySelector('#options button').click()");
+  await click('save');
+  await until('!saving');
+  assert.equal((await library.list())[0].regions.length, 1);
+  await click('next');
+  await until('choices.size > 0', 20000);
+  const pos = await run('(() => { const r=canvas.getBoundingClientRect(); return [r.x+r.width*.4,r.y+r.height*.4] })()');
+  await touch('touchStart', [{x: pos[0],y:pos[1]}]);
+  await touch('touchMove', [{x: pos[0]+60,y:pos[1]+40}]);
+  await touch('touchEnd', []);
+  await until('selected().length === 1');
+  await click('save');
+  await until('!saving');
+  assert.equal((await library.list())[1].regions[0].label,'自选');
+  await navigate('Ctrl+Enter','menu');
+  await navigate('5','home');
+  await key(' ');
+  await until("stage.dataset.state === 'photo'");
+  await snap('photo');
+  assert.equal(await content('filename'),'');
+  await key('9');
+  await state('pause');
+  await key('9');
+  await typeName(short);
+  await state('revealing');
+  await until("stage.dataset.state === 'photo-result'");
+  const first = await content('filename');
+  assert.ok(names.slice(0,2).includes(first));
+  await sleep(500);
+  await snap('photo-result');
+  await key(' ');
+  await until("stage.dataset.state === 'photo'");
+  await key('Enter');
+  await until("stage.dataset.state === 'photo-result'");
+  assert.notEqual(await content('filename'),first);
+  assert.match(await content('verdict'),/无人答对/);
+  await navigate('Ctrl+Enter','menu');
+  await navigate('3', 'puzzle');
+  assert.equal(await run('pool.length'), (await listImages()).length);
+  assert.equal(await run('document.querySelectorAll("button.exit").length'), 0);
+  await key(' ');
+  await until("phase === 'countdown'");
+  await until("phase === 'playing'");
+  await sleep(300);
+  await snap('puzzle');
+  assert.ok(await run('players.every(p => p.board.groups.length >= 24 && p.timer.textContent !== "00:00.00")'));
+  const points = await run(`players.map(({ board }, i) => {
+    const rect = board.canvas.getBoundingClientRect();
+    const group = board.groups.at(-1);
+    const { column, row } = group.pieces[0];
+    return { id: i + 1,
+      x: rect.x + board.camera.x + (group.x + column + .5) * board.camera.scale,
+      y: rect.y + board.camera.y + (group.y + (row + .5) * board.tileHeight) * board.camera.scale };
+  })`);
+  await touch('touchStart', points);
+  await touch('touchMove', points.map(p => ({ ...p, y: p.y + 14 })));
+  await until('players.every(p => p.board.drags.size === 1)');
+  await touch('touchEnd', []);
+  await until('players.every(p => !p.board.drags.size)');
+  // Align the pieces and let the normal snapping and finish callbacks decide the race.
+  await run(`players.forEach(({ board }, i) => {
+    for (const group of board.groups) group.x = group.y = 2;
+    board.connect(board.groups[0], performance.now() + 100 * i);
+  })`);
+  await until("phase === 'finished'");
+  assert.equal(await run('players[0].status.textContent'), '获胜');
+  await click('reset');
+  assert.equal(await run('phase'), 'ready');
+  await click('start');
+  await navigate('Ctrl+Enter', 'menu');
   assert.equal(win.isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('PASS: hidden Electron, keyboard, timer, touch, drawing history, recap, skip and question loading');
+  console.log('PASS: hidden Electron, keyboard navigation, drawing, acting, MP3 playback, photo detection, crop, reveal, touch and puzzle race');
 }
 
-app.whenReady().then(test).then(() => app.exit(0), error => {
+app.whenReady().then(test).finally(() => {
+  fs.rmSync(tempMusic, { recursive: true, force: true, maxRetries: 3 });
+}).then(() => app.exit(0), error => {
   console.error(error);
   app.exit(1);
 });

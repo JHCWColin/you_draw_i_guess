@@ -1,6 +1,7 @@
 const { app, BrowserWindow, Menu, ipcMain } = require('electron');
 const path = require('node:path');
-const readQuestions = require('./questions.cjs');
+const listImages = require('./puzzle/images.cjs');
+const listTracks = require('./tracks.cjs');
 
 let kioskWindow;
 
@@ -11,7 +12,12 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(() => {
     require('./setup-roster.cjs')();
     Menu.setApplicationMenu(null);
-    ipcMain.handle('read-questions', readQuestions);
+    ipcMain.handle('puzzle:images', listImages);
+    const root = app.isPackaged ? path.dirname(process.execPath) : __dirname;
+    const photos = require('./photos.cjs')(path.join(root, 'photos'));
+    ipcMain.handle('music:list', () => listTracks(path.join(root, 'music')));
+    ipcMain.handle('photos:list', photos.list);
+    ipcMain.handle('photos:save', (_, selection) => photos.save(selection));
 
     kioskWindow = new BrowserWindow({
       kiosk: true,

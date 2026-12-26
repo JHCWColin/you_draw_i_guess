@@ -1,2 +1,6 @@
 /node_modules/
-/roster.js
+/music/*
+!/music/.gitkeep
+/dist/
+/photos/*
+!/photos/.gitkeep

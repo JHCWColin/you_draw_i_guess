@@ -1,0 +1,69 @@
+#menu {
+  display: flex;
+  gap: 0;
+  --unit: min(.94vh, .46vw);
+}
+#menu .title-art {
+  font-size: min(10.8vh, 7.2vw);
+  margin: 0 0 10vh;
+  rotate: -3deg;
+}
+#menu .star { width: 1.35em; left: 102%; top: -.28em; }
+#menu .swoosh { width: 76%; left: 13%; top: 97%; }
+.games {
+  display: flex;
+  gap: calc(3.5 * var(--unit));
+  margin: 0 0 9vh;
+  padding: 0;
+  list-style: none;
+}
+.games li {
+  --paper: #fff2bf;
+  --edge: #efa14f;
+  --ink: #251947;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: calc(38 * var(--unit));
+  height: calc(43 * var(--unit));
+  gap: calc(2 * var(--unit));
+  border-radius: 12%;
+  background: radial-gradient(ellipse at 50% 35%, #ffffffc4, transparent 63%), var(--paper);
+  border: calc(.55 * var(--unit)) solid #fffcf3;
+  color: var(--ink);
+  box-shadow: 0 calc(1.2 * var(--unit)) var(--edge), 0 calc(2 * var(--unit)) #120a37aa;
+}
+.games li:nth-child(2) { --paper: #ffd3dc; --edge: #e87496; }
+.games li:nth-child(3) { --paper: #b6f6ed; --edge: #42b9ba; }
+.games li:nth-child(4) { --paper: #dcd3ff; --edge: #9273ec; }
+.games li:nth-child(5) { --paper: #c1e8ff; --edge: #529bd3; }
+.games img {
+  width: 55%;
+  height: 53%;
+  margin-left: 7%;
+  object-fit: contain;
+  animation: float 3.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+.games li:nth-child(2) img { animation-delay: -2.4s; }
+.games li:nth-child(3) img { animation-delay: -1.2s; }
+.games li:nth-child(4) img { animation-delay: -3s; }
+.games h2 { font-size: calc(6 * var(--unit)); letter-spacing: .04em; }
+.games kbd {
+  position: absolute;
+  top: 6%;
+  left: 6%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  height: calc(6.3 * var(--unit));
+  aspect-ratio: 1;
+  font: 800 calc(4.3 * var(--unit))/1 "Segoe UI", sans-serif;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 calc(.55 * var(--unit)) var(--edge);
+  animation: none;
+}
+#menu .festival { letter-spacing: .15em; color: #fff6df; }

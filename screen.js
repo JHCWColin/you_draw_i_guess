@@ -4,6 +4,29 @@ const INPUT_TIMEOUT = 1000;
 const MISSED_TIME = 2400;
 const $ = selector => document.querySelector(selector);
 const stage = $('#stage');
+const acting = location.hash === '#acting';
+const music = location.hash === '#music' ? createMusicPlayer() : null;
+const photos = location.hash === '#photo' ? createPhotoGame() : null;
+const playState = photos ? 'photo' : music ? 'music' : acting ? 'acting' : 'drawing';
+const clock = photos ? $('#photo-time') : playState === 'drawing' ? $('#clock') : $('#stage-time');
+stage.dataset.mode = playState;
+if (photos) {
+  document.title = '元旦联欢 · 猜猜背';
+  document.querySelectorAll('h1 span').forEach((el, i) => el.textContent = '猜猜背'[i] || '');
+  $('.pencil').src = 'camera.svg';
+  for (const el of document.querySelectorAll('.action')) el.textContent = '竞猜';
+} else if (music) {
+  document.title = '元旦联欢 · 听歌识曲';
+  document.querySelectorAll('h1 span').forEach((el, i) => el.textContent = '听歌识曲'[i]);
+  $('.pencil').src = 'headphones.svg';
+  for (const el of document.querySelectorAll('.action')) el.textContent = '播放';
+} else if (acting) {
+  document.title = '元旦联欢 · 你演我猜';
+  $('#verb').textContent = '演';
+  $('.pencil').src = 'masks.svg';
+  for (const el of document.querySelectorAll('.action')) el.textContent = '表演';
+  $('#player-role').textContent = '表演选手';
+}
 const prefixes = new Set();
 for (const code of roster.keys()) {
   for (let length = 1; length < code.length; length += 1) {
@@ -11,8 +34,7 @@ for (const code of roster.keys()) {
   }
 }
 
-let questions;
-let round = 0;
+let round = 1;
 let artist;
 let typed = '';
 let expiresAt = 0;
@@ -39,32 +61,32 @@ function enter(state) {
   stage.dataset.state = state;
 }
 
-async function loadGame() {
-  enter('loading');
-  try {
-    questions = await window.game.readQuestions();
-  } catch {
-    questions = null;
-  }
-  enter(questions ? 'home' : 'error');
-}
-
-function selectArtist() {
-  enter('select');
-  board.reset();
-  $('#answer').textContent = '';
+function beginRound() {
   for (const label of document.querySelectorAll('.round')) {
-    label.textContent = `第 ${round + 1} 轮 · 第 ${round % questions.length + 1} 题`;
+    label.textContent = `第 ${round} 轮`;
   }
+  if (photos) {
+    elapsed = 0;
+    photos.play();
+    return;
+  }
+  if (music) {
+    elapsed = 0;
+    music.playRound(round);
+    return;
+  }
+  enter('select');
+  if (!acting) board.reset();
 }
 
 function introduce(name) {
   artist = name;
   $('#artist').textContent = name;
+  if (acting) $('#performer').textContent = name;
   elapsed = 0;
   enter('intro');
   transitionTimer = setTimeout(() => {
-    startDrawing();
+    startPlaying();
     cue('start');
   }, 2000);
 }
@@ -72,11 +94,11 @@ function introduce(name) {
 function displayTime(ms) {
   const seconds = Math.floor(ms / 1000);
   const digits = n => String(n).padStart(2, '0');
-  $('#clock').textContent = digits(Math.floor(seconds / 60)) + ':' + digits(seconds % 60);
+  clock.textContent = digits(Math.floor(seconds / 60)) + ':' + digits(seconds % 60);
 }
 
-function startDrawing() {
-  enter('drawing');
+function startPlaying() {
+  enter(playState);
   runningSince = performance.now();
   displayTime(elapsed);
   clockTimer = setInterval(() => displayTime(elapsed + performance.now() - runningSince), 100);
@@ -88,24 +110,23 @@ function stopClock() {
 }
 
 function showResult(winner) {
-  const answer = $('#answer');
-  answer.textContent = questions[round % questions.length];
-  $('#by').textContent = artist;
+  if (music) $('#recap-title').textContent = music.title;
+  else $('#by').textContent = artist;
   $('#winner').textContent = winner || '无人答对';
-  $('#duration').textContent = $('#clock').textContent;
-  board.preview($('#artwork'));
+  $('#duration').textContent = clock.textContent;
+  if (playState === 'drawing') board.preview($('#artwork'));
   enter('result');
-  answer.style.fontSize = '';
-  let size = parseFloat(getComputedStyle(answer).fontSize);
-  while (answer.scrollHeight > answer.clientHeight && size > 16) {
-    size *= 0.9;
-    answer.style.fontSize = size + 'px';
-  }
-  answer.scrollTop = 0;
+  if (music) music.fitTitle();
 }
 
 function finishRound(winner) {
-  stopClock();
+  if (stage.dataset.state === playState) stopClock();
+  music?.pause();
+  if (photos) {
+    cue(winner ? 'win' : 'miss');
+    photos.reveal(winner);
+    return;
+  }
   if (!winner) {
     enter('missed');
     cue('miss');
@@ -153,23 +174,28 @@ window.addEventListener('keydown', event => {
   event.preventDefault();
   if (event.repeat) return;
 
-  if (key === ' ') {
-    if (state === 'error') loadGame();
-    if (state === 'home' || state === 'result') {
-      if (state === 'result') round++;
-      selectArtist();
-      cue('select');
+  if (photos && ['home', 'no-photos'].includes(state) && letter.toLowerCase() === 'p') {
+    location.replace('prepare.html');
+  } else if (key === ' ') {
+    if (['home', 'result', 'photo-result', 'music-error', 'no-photos'].includes(state)) {
+      if (state === 'result' || state === 'photo-result') round++;
+      beginRound();
+      if (!music) cue('select');
     }
   } else if (key === '0') {
-    if (['intro', 'drawing', 'pause'].includes(state)) selectArtist();
+    if (['intro', playState, 'pause', 'ended'].includes(state)) beginRound();
   } else if (key === '9') {
-    if (state === 'drawing') {
+    if (state === playState) {
       stopClock();
+      music?.pause();
       enter('pause');
-    } else if (state === 'pause') startDrawing();
-  } else if (key === 'Enter' && state === 'drawing') {
+    } else if (state === 'pause') {
+      if (music) music.resume();
+      else startPlaying();
+    }
+  } else if (key === 'Enter' && (state === playState || state === 'ended')) {
     finishRound(null);
-  } else if (letter && (state === 'select' || state === 'drawing')) {
+  } else if (letter && ['select', playState, 'ended'].includes(state)) {
     acceptLetter(letter);
   }
 });
@@ -202,21 +228,3 @@ function cue(kind) {
     else pop(0, 360, 780, 0.18);
   } catch { /* audio device unavailable */ }
 }
-
-for (let i = 0; i < 65; i++) {
-  const star = document.createElement('i');
-  star.style.left = Math.random() * 100 + '%';
-  star.style.top = Math.random() * 100 + '%';
-  star.style.animationDelay = -Math.random() * 4 + 's';
-  $('#stars').append(star);
-}
-// Distribute the falling paper along the sides, keeping the centre clear.
-for (let i = 0; i < 18; i++) {
-  const ribbon = document.createElement('i');
-  const duration = 8 + Math.random() * 7;
-  ribbon.style.left = (i % 2 ? 79 : 1) + Math.random() * 19 + '%';
-  ribbon.style.animationDuration = duration + 's';
-  ribbon.style.animationDelay = -Math.random() * duration + 's';
-  $('#ribbons').append(ribbon);
-}
-loadGame();

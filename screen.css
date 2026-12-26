@@ -28,7 +28,7 @@ body { overflow: hidden; user-select: none; }
   animation: appear .42s ease-out;
 }
 [data-state="home"] #home, [data-state="select"] #select, [data-state="intro"] #intro,
-[data-state="error"] #error, [data-state="pause"] #pause, [data-state="result"] #result,
+[data-state="pause"] #pause, [data-state="result"] #result,
 [data-state="celebrating"] #celebration, [data-state="missed"] #missed { display: flex; }
 .sky {
   pointer-events: none;
@@ -159,7 +159,7 @@ kbd {
   animation: pulse 2s ease-in-out infinite;
 }
 h2 { font-size: min(10vmin, 8vw); line-height: 1.4; }
-#select p, #error p { font-size: 3.8vmin; color: #ded8ff; }
+#select p { font-size: 3.8vmin; color: #ded8ff; }
 #dots { height: 4vmin; color: var(--gold); font-size: 2.6vmin; letter-spacing: .6em; }
 #artist { color: var(--gold); margin: 0 .25em; }
 .loading-line {
@@ -209,6 +209,42 @@ h2 { font-size: min(10vmin, 8vw); line-height: 1.4; }
 }
 #letter-count { right: auto; left: 3.5vmin; font-size: 3vmin; opacity: .3; }
 #pause { background: #060316be; }
+.back-hint {
+  position: absolute;
+  right: 3.5vmin;
+  bottom: 3vmin;
+  font-size: 2.3vmin;
+  color: #ded8ff;
+  pointer-events: none;
+  display: none;
+}
+:is([data-state="home"], [data-state="select"], [data-state="result"], [data-state="pause"], [data-state="music-error"]) .back-hint { display: block; }
+:is([data-mode="acting"], [data-mode="music"]) .pencil { rotate: 0deg; }
+:is([data-state="acting"], [data-state="music"], [data-state="ended"]) #performance { display: flex; gap: 3.6vmin; }
+:is([data-state="acting"], [data-state="music"], [data-state="ended"]) #letter-count { display: block; }
+#performer { color: #83f4e2; }
+#stage-time {
+  font: 800 min(26vh, 28vw)/1.25 "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold);
+  text-shadow: 0 .035em #bc594b, 0 .07em #21104a;
+}
+#stage:not([data-mode="drawing"]) :is(#artwork, #clock, #paper) { display: none; }
+#stage:not([data-mode="drawing"])[data-state="pause"] .sky { display: block; }
+#stage:not([data-mode="drawing"]) .recap { justify-content: center; }
+#stage:not([data-mode="drawing"]) .stats { width: min(84vw, 110vh); text-align: center; }
+#stage:not([data-mode="drawing"]) .stats h2 { font-size: min(11vmin, 10vw); }
+#stage:not([data-mode="drawing"]) dl { width: min(60vw, 60vh); margin: 4vmin auto 0; text-align: left; }
+
+/* Listening round */
+#listening, [data-mode="music"] :is(#performance > h2, #player-role, #by) { display: none; }
+[data-mode="music"] #listening, [data-state="music-error"] #music-message { display: flex; align-items: center; gap: 3vmin; }
+#listening img, #music-message img { width: 18vmin; }
+[data-state="music"] #listening img { animation: float 1.5s ease-in-out infinite alternate; }
+#music-status { font-size: min(8.5vmin, 6vw); }
+#music-notice { font-size: 7vmin; }
+#music-tip { color: #ded8ff; font-size: 4vmin; margin-bottom: 3vmin; }
+[data-mode="music"] #recap-title { max-height: 35vh; overflow-wrap: anywhere; overflow: auto; touch-action: pan-y; }
 #tools {
   position: absolute;
   bottom: 0;
@@ -310,10 +346,27 @@ button svg { width: 53%; fill: none; stroke: currentColor; stroke-width: 1.9; st
   box-shadow: 0 0 0 2px #ffffff4f, 0 1vmin 4vmin #10042466;
 }
 .stats { width: 30vw; text-align: left; }
-#answer { font-size: min(7.6vmin, 5.4vw); color: var(--gold); max-height: 29vh; overflow: auto; overflow-wrap: anywhere; touch-action: pan-y; }
+.stats h2 { font-size: min(7.6vmin, 5.4vw); color: var(--gold); }
 dl { display: grid; grid-template-columns: auto auto; gap: 1.5vmin 1vw; align-items: center; margin-top: 4vmin; }
 dt { font-size: 3vmin; color: #d5ceff; }
 dd { font-size: min(4vmin, 3.2vw); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+#photo-game, #prepare-hint { display: none; }
+[data-mode="photo"] #prepare-hint {
+  display: block; position: absolute; bottom: 3vmin; left: 3.5vmin;
+  color: #ded8ff; font-size: 2.3vmin;
+}
+[data-state="no-photos"] #no-photos { display: flex; }
+[data-state="no-photos"] .back-hint, [data-state="photo"] #letter-count { display: block; }
+:is([data-state="photo"], [data-state="revealing"], [data-state="photo-result"]) #photo-game {
+  position: absolute; inset: 0; display: grid; justify-items: center; align-items: center;
+  grid-template-rows: 10vh 68vh 22vh;
+}
+#photo-time { font: 700 4vmin "Segoe UI",sans-serif; font-variant-numeric: tabular-nums; }
+#clue { width: 92vw; height: 68vh; }
+#reveal { display: none; text-align: center; }
+[data-state="photo-result"] #reveal { display: block; animation: appear .38s ease-out; }
+#filename { font-size: min(5.4vmin,4vw); overflow-wrap: anywhere; max-width: 92vw; max-height: 15vh; line-height: 1.34; color: var(--gold); overflow: auto; scrollbar-width: none; touch-action: pan-y; }
+#verdict { font-size: 3vmin; margin-top: 1vh; }
 @media (orientation: portrait) {
   .recap { flex-direction: column; }
   #artwork { width: 43vw; height: 43vh; }

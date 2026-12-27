@@ -8,7 +8,7 @@ const os = require('node:os');
 const { setTimeout: sleep } = require('node:timers/promises');
 const root = process.env.KIOSK_TEST_APP || path.resolve(__dirname, '..');
 const listImages = require(path.join(root, 'puzzle/images.cjs'));
-const listTracks = require(path.join(root, 'tracks.cjs'));
+const musicLibrary = require(path.join(root, 'tracks.cjs'));
 const tempMusic = fs.mkdtempSync(path.join(os.tmpdir(), 'kiosk-music-'));
 
 app.commandLine.appendSwitch('mute-audio');
@@ -18,16 +18,36 @@ app.disableHardwareAcceleration();
 async function test() {
   require(path.join(root, 'setup-roster.cjs'))();
   ipcMain.handle('puzzle:images', listImages);
+  const questionFile = path.join(tempMusic, '题库.json');
+  const row = (题目类型, 题目原文) => ({题目类型, 题目原文});
+  fs.writeFileSync(questionFile, JSON.stringify({
+    你画我猜: [row('成语','画蛇添足'), row('地理现象','日食')],
+    你演我猜: [row('生物概念','食物链'), row('成语','掩耳盗铃')],
+  }));
+  ipcMain.handle('questions:list', require(path.join(root, 'questions.cjs'))(questionFile));
   const photoDir = path.join(tempMusic, 'photos');
   fs.mkdirSync(photoDir);
   const library = require(path.join(root, 'photos.cjs'))(photoDir);
   ipcMain.handle('photos:list', library.list);
   ipcMain.handle('photos:save', (_, data) => library.save(data));
-  ipcMain.handle('music:list', () => listTracks(tempMusic));
+  const progress = path.join(tempMusic, 'music-progress.json');
+  // Keep the fixture sequence deterministic, including the unreadable first file.
+  const tracks = musicLibrary(tempMusic, progress, () => .999);
+  ipcMain.handle('music:list', tracks.list);
+  ipcMain.on('music:finish', (_, url, round) => tracks.finish(url, round));
+  ipcMain.handle('music:details', (_, url) => tracks.details(url));
+  const resolveMedia = require(path.join(root, 'programs.cjs'));
+  const opening = resolveMedia(process.env.KIOSK_PROGRAMS || path.join(root, 'programs'));
+  const fixture = resolveMedia(tempMusic);
+  ipcMain.handle('program:media', (event, key) => (key === '0' || key === '-' ? opening : fixture)(event, key));
+  const theme = path.join(process.env.KIOSK_PROGRAMS || path.join(root, 'programs'), 'fangxing.m4a');
+  const hasTheme = fs.existsSync(theme);
+  if (hasTheme) fs.copyFileSync(theme, path.join(tempMusic, 'fangxing.m4a'));
   const win = new BrowserWindow({
     show: false, width: 1280, height: 720, frame: false,
     webPreferences: {
       preload: path.join(root, 'preload.cjs'),
+      autoplayPolicy: 'no-user-gesture-required',
       contextIsolation: true, sandbox: true, nodeIntegration: false,
       offscreen: true, backgroundThrottling: false,
     },
@@ -40,10 +60,13 @@ async function test() {
       console.error(message);
     }
   });
-  await win.loadFile(path.join(root, 'index.html'));
+  await win.loadFile(path.join(root, 'gala.html'));
   web.debugger.attach('1.3');
   const run = code => web.executeJavaScript(code, true);
-  const state = async expected => assert.equal(await run('stage.dataset.state'), expected);
+  const state = async expected => {
+    if (expected === 'select') await until("stage.dataset.state !== 'question-loading'");
+    assert.equal(await run('stage.dataset.state'), expected);
+  };
   const content = id => run(`document.getElementById("${id}").textContent`);
   const click = id => run(`document.getElementById("${id}").click()`);
   const key = async (key, code = '') => {
@@ -92,6 +115,227 @@ async function test() {
   const pixel = (id, x, y) =>
     run(`Array.from(document.getElementById('${id}').getContext('2d').getImageData(${x},${y},1,1).data)`);
 
+  await until('winter.currentTime > 1.8', 12000);
+  await state('gala');
+  if (hasTheme) {
+    await until("document.querySelector('audio').volume === 1 && !document.querySelector('audio').paused");
+    await run("document.querySelector('audio').currentTime = document.querySelector('audio').duration - .25");
+    await until("document.querySelector('audio').currentTime < 1 && !document.querySelector('audio').paused");
+  }
+  assert.ok(await run('winter.muted && winter.loop && !winter.paused && back.hidden'));
+  await snap('gala');
+  for (const [shortcut, code] of [['0', 'Digit0'], ['-', 'Minus']]) {
+    if (!await opening(null, shortcut)) continue;
+    if (shortcut === '-') await run('movie.muted = true; movie.volume = .25');
+    await key(shortcut, code);
+    await until("stage.dataset.state === 'video' && movie.currentTime > .1", 15000);
+    assert.ok(await run("movie.videoWidth === 3840 && movie.videoHeight === 2160 && startMovie.hidden && winter.paused"));
+    assert.ok(await run(`movie.src.endsWith('/${shortcut}.mp4') && !movie.muted && movie.volume === 1 && movie.clientWidth === innerWidth && movie.clientHeight === innerHeight`));
+    await until("getComputedStyle(stage).opacity === '1'");
+    if (hasTheme) await until("document.querySelector('audio').paused");
+    await key(' ');
+    await until('movie.paused');
+    await hover(420, 310);
+    await hover(620, 450);
+    assert.ok(await run('controls.hidden && startMovie.hidden && back.hidden && !movie.controls'));
+    await key(' ');
+    await until('!movie.paused');
+    await hover(720, 320);
+    assert.ok(await run('controls.hidden && startMovie.hidden && back.hidden'));
+    await run('movie.currentTime = movie.duration - .6');
+    await until("stage.dataset.state === 'closing' && Number(getComputedStyle(stage).opacity) < .95", 15000);
+    await until("stage.dataset.state === 'gala' && movie.hidden && !winter.paused && getComputedStyle(stage).opacity === '1'");
+    if (hasTheme) await until("!document.querySelector('audio').paused && document.querySelector('audio').volume === 1");
+    if (shortcut === '-') {
+      assert.ok(await run('movie.muted && movie.volume === .25'));
+      await run('movie.muted = false; movie.volume = 1');
+      await key('-', 'Minus');
+    } else await key('Insert', 'Numpad0');
+    await until("stage.dataset.state === 'video' && movie.currentTime > .1", 15000);
+    await key('Ctrl+Enter');
+    await state('gala');
+    console.log('PASS: 4K film, original volume, hidden controls, automatic return and replay', shortcut);
+  }
+  await run('winter.currentTime = winter.duration - .3');
+  await until('winter.currentTime > .05 && winter.currentTime < 1.5 && !winter.paused');
+  win.setSize(1024, 768);
+  await sleep(350);
+  await snap('gala-4-3');
+  win.setSize(1280, 720);
+  await key('9');
+  await state('gala');
+  await run('clearTimeout(timer); tick(newYear - 90061000); clearTimeout(timer)');
+  assert.equal(await run('clock.textContent.trim()'), '01天01时01分01秒');
+  await run('clearTimeout(timer); tick(newYear)');
+  assert.ok(await run("clock.hidden && caption.textContent === '新年快乐'"));
+  await sleep(1600);
+  await snap('midnight');
+  await win.loadFile(path.join(root, 'gala.html'));
+  await key('ArrowDown', 'Numpad2');
+  await state('intro');
+  assert.equal(await content('title'), '踩雷');
+  assert.equal(await content('intro'), '接下来请欣赏刘昱灿、陈元希带来的相声');
+  await sleep(1400);
+  await snap('intro-2');
+  assert.equal((await content('back')).trim(), '返回上一页');
+  await click('back');
+  await state('gala');
+  await key('2');
+  if (hasTheme) await until("document.querySelector('audio').paused && document.querySelector('audio').volume === 0");
+  await until("stage.dataset.state === 'black' && back.hidden", 6500);
+  await touch('touchStart', [{ x: 640, y: 360 }]);
+  await touch('touchEnd', []);
+  await until('!back.hidden');
+  await click('back');
+  await until("stage.dataset.state === 'gala' && !winter.paused && back.hidden");
+  await key('8');
+  await state('overture');
+  await key('Ctrl+Enter');
+  await state('gala');
+  const options = ['8-伴奏', '8-原唱'];
+  for (const media of options) {
+    const video = process.env.KIOSK_PROGRAMS
+      ? path.join(process.env.KIOSK_PROGRAMS, media + '.mp4') : path.join(root, 'gala/winter.mp4');
+    fs.copyFileSync(video, path.join(tempMusic, media + '.mp4'));
+    const since = Date.now();
+    await key('8', 'Numpad8');
+    await state('overture');
+    assert.equal(await content('title'), '羌羌水越来');
+    assert.equal(await content('intro'), '接下来请欣赏董顺航带来的歌曲');
+    await until("stage.dataset.state === 'versions'");
+    assert.ok(Date.now() - since >= 2000);
+    await sleep(550);
+    assert.ok(await run("movie.hidden && !movie.hasAttribute('src') && !versions.inert && document.querySelectorAll('#versions button').length === 2"));
+    if (hasTheme) assert.ok(await run("document.querySelector('audio').paused"));
+    await snap('versions-8');
+    const point = await run(`(() => {
+      const rect = document.querySelector('[data-media="${media}"]').getBoundingClientRect();
+      return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+    })()`);
+    await touch('touchStart', [point]);
+    await touch('touchEnd', []);
+    await until("stage.dataset.state === 'video' && !movie.paused && movie.currentTime > 0");
+    assert.ok(await run(`decodeURI(movie.src).endsWith('/${media}.mp4') && controls.hidden && startMovie.hidden && movie.clientWidth === innerWidth && movie.clientHeight === innerHeight`));
+    await key(' ', 'Space');
+    await until('movie.paused && controls.hidden');
+    await key(' ', 'Space');
+    await until('!movie.paused');
+    await run('movie.currentTime = movie.duration - .3');
+    await until("stage.dataset.state === 'gala' && !winter.paused && movie.hidden && controls.hidden");
+    if (hasTheme) await until("!document.querySelector('audio').paused");
+    console.log('PASS: version selection, playback and automatic return for', media);
+  }
+  for (const [i, name] of ['致：黯淡星', '打上花火', '修炼爱情', '拼接遗憾', 'BEYANGDE'].entries()) {
+    const number = i + 3;
+    await key(String(number));
+    await until("stage.dataset.state === 'intro'");
+    assert.equal(await content('title'), name);
+    assert.equal(await run('back.hidden'), false);
+    const artists = ['陈元希、王景弘','董顺航、王景弘','鞠昊宇','曲洪涛','历承然、王睿、刘家瑞、潘峻锋'];
+    assert.equal(await content('intro'), '接下来请欣赏' + artists[i] + '带来的歌曲');
+    if (number === 7) {
+      await sleep(1100);
+      await snap('intro-7');
+      fs.copyFileSync(path.join(root, 'gala/winter.mp4'), path.join(tempMusic, '7.mp4'));
+      await key(' ');
+      await state('overture');
+      await sleep(1350);
+      assert.ok(await run('intro.scrollWidth <= innerWidth && intro.clientHeight < innerHeight * .08'));
+      await until("stage.dataset.state === 'video' && !startMovie.hidden && movie.src.endsWith('/7.mp4')");
+      await key(' ');
+      await until('!movie.paused && movie.currentTime > 0');
+      await key('Ctrl+Enter');
+      await state('gala');
+      await key('7');
+      await until("stage.dataset.state === 'video' && !startMovie.hidden");
+      await key('Ctrl+Enter');
+      await state('gala');
+      console.log('PASS: live addition of 7.mp4 and cast announcements');
+      continue;
+    }
+    await key(' ');
+    await until("stage.dataset.state === 'intro'");
+    await click('back');
+    await state('gala');
+  }
+  for (const number of ['3', '4', '5']) {
+    const video = process.env.KIOSK_PROGRAMS
+      ? path.join(process.env.KIOSK_PROGRAMS, number + '.mp4') : path.join(root, 'gala/winter.mp4');
+    fs.copyFileSync(video, path.join(tempMusic, number + '.MP4'));
+    if (hasTheme) await until("document.querySelector('audio').volume === 1 && !document.querySelector('audio').paused");
+    const since = Date.now();
+    await key(number);
+    await state('overture');
+    await sleep(850);
+    if (hasTheme) assert.ok(await run("document.querySelector('audio').volume > 0 && document.querySelector('audio').volume < 1"));
+    await snap('bill-' + number);
+    await until("stage.dataset.state === 'video' && movie.readyState >= 2 && !startMovie.hidden");
+    assert.ok(Date.now() - since >= 2000);
+    await sleep(300);
+    assert.ok(await run('movie.paused && movie.currentTime === 0 && controls.hidden && back.hidden'));
+    const stopped = await run("document.querySelector('audio').currentTime");
+    if (hasTheme) assert.ok(await run("document.querySelector('audio').paused && document.querySelector('audio').volume === 0"));
+    await snap('ready-' + number);
+    assert.ok(await run('movie.clientWidth === innerWidth && movie.clientHeight === innerHeight && !movie.muted'));
+    await touch('touchStart', [{ x: 640, y: 360 }]);
+    await touch('touchEnd', []);
+    await until('!movie.paused && movie.currentTime > 0 && startMovie.hidden && controls.hidden && back.hidden');
+    await key(' ', 'Space');
+    await until('movie.paused && controls.hidden && back.hidden');
+    await key(' ', 'Space');
+    await until('!movie.paused && controls.hidden');
+    await hover(240, 340);
+    await hover(250, 350);
+    await until('!controls.hidden');
+    await click('toggle');
+    await until('movie.paused && !controls.hidden');
+    await until('!back.hidden');
+    await run("seek.value = 7; seek.dispatchEvent(new Event('input'))");
+    await until('!movie.seeking && Math.abs(movie.currentTime - 7) < .1');
+    await run('seek.focus()');
+    await key('ArrowRight', 'ArrowRight');
+    await key('5', 'Digit5');
+    await run('toggle.focus()');
+    await key('Enter', 'Enter');
+    assert.ok(await run("movie.paused && movie.currentTime === 7 && stage.dataset.state === 'video'"));
+    await key(' ', 'Space');
+    await until('!movie.paused');
+    await key(' ', 'Space');
+    await until('movie.paused');
+    await run('toggle.blur()');
+    await snap('movie-' + number);
+    await click('back');
+    await until("stage.dataset.state === 'gala' && !winter.paused && movie.hidden && !movie.hasAttribute('src') && back.hidden");
+    if (hasTheme) await until(`!document.querySelector('audio').paused && document.querySelector('audio').currentTime > ${stopped} && document.querySelector('audio').currentTime < ${stopped + 1} && document.querySelector('audio').volume > 0 && document.querySelector('audio').volume < 1`);
+    await key(number);
+    await until("stage.dataset.state === 'video' && movie.paused && !startMovie.hidden");
+    await click('start-movie');
+    await until("movie.currentTime > 0 && !movie.paused");
+    await key(' ');
+    await hover(500, 300);
+    await hover(520, 300);
+    await until('movie.paused && !back.hidden');
+    await click('sound');
+    assert.ok(await run('movie.muted'));
+    await click('sound');
+    await key(' ');
+    await until('!movie.paused && !movie.muted');
+    if (number === '3') {
+      await until('controls.hidden');
+      await touch('touchStart', [{ x: 640, y: 360 }]);
+      await touch('touchEnd', []);
+      await sleep(150);
+      assert.ok(await run('controls.hidden'));
+    }
+    await run('movie.currentTime = movie.duration - .3');
+    await until("stage.dataset.state === 'gala' && !winter.paused && movie.hidden && controls.hidden && back.hidden");
+    console.log('PASS: program', number, 'manual and automatic return to gala');
+  }
+  if (hasTheme) await until("document.querySelector('audio').volume === 1");
+  const leftAt = await run("document.querySelector('audio').currentTime");
+  await navigate('1', 'menu');
+  const checkpoint = await run("Number(localStorage.getItem('gala.fangxing.seconds'))");
+  if (hasTheme) assert.ok(checkpoint > leftAt + .8);
   await sleep(1250);
   await state('menu');
   assert.equal(await run("document.querySelectorAll('.games li').length"), 5);
@@ -99,8 +343,9 @@ async function test() {
   await touch('touchStart', [{ x: 640, y: 360 }]);
   await touch('touchEnd', []);
   await key(' ');
-  await key('Ctrl+Enter');
-  await state('menu');
+  await navigate('Ctrl+Enter', 'gala');
+  if (hasTheme) await until(`!document.querySelector('audio').paused && document.querySelector('audio').currentTime > ${checkpoint} && document.querySelector('audio').currentTime < ${checkpoint + 1}`);
+  await navigate('End', 'menu', 'Numpad1');
   win.setSize(1024, 768);
   await sleep(250);
   await snap('menu-4-3');
@@ -122,7 +367,7 @@ async function test() {
   });
   assert.equal(await moving(), true);
   await sleep(1150);
-  assert.ok(await run('Array.from(document.images).every(i=>i.naturalWidth>0)'));
+  assert.ok(await run("Array.from(document.images).every(i => i.id === 'cover' ? !i.hasAttribute('src') : i.naturalWidth > 0)"));
   await snap('home');
   await key(' ');
   await state('select');
@@ -154,6 +399,8 @@ async function test() {
   assert.equal(await moving(), false);
   assert.equal(await content('clock'), '00:00');
   assert.ok(await run("document.getElementById('toolbar').getBoundingClientRect().bottom === innerHeight"));
+  assert.equal(await content('question'), '请答一成语');
+  assert.equal(await content('recap-title'), '');
   await snap('drawing');
   await touch('touchStart', [{ id: 1, x: 100, y: 180 }, { id: 2, x: 100, y: 300 }]);
   await touch('touchMove', [{ id: 1, x: 350, y: 180 }, { id: 2, x: 350, y: 300 }]);
@@ -239,6 +486,7 @@ async function test() {
   assert.equal(await content('duration'), stopped);
   assert.equal((await pixel('artwork', 200, 300))[3], 255);
   await sleep(400);
+  assert.equal(await content('recap-title'), '画蛇添足');
   await snap('result');
   await key(' ');
   await state('select');
@@ -260,6 +508,7 @@ async function test() {
   await sleep(1300);
   await state('result');
   assert.equal(await content('duration'), missedTime);
+  assert.equal(await content('recap-title'), '日食');
   assert.equal((await pixel('artwork', 600, 200))[3], 255);
   assert.equal(await content('winner'), '无人答对');
   await key(' ');
@@ -267,6 +516,7 @@ async function test() {
   await navigate('Ctrl+Enter', 'menu');
   await navigate('1', 'home');
   await key(' ');
+  await state('select');
   assert.equal(await run("document.querySelector('.round').textContent"), '第 1 轮');
   await navigate('Ctrl+Enter', 'menu');
   await navigate('ArrowDown', 'home', 'Numpad2');
@@ -274,6 +524,7 @@ async function test() {
   await snap('acting-home');
   assert.equal(await content('verb'), '演');
   await key(' ');
+  await state('select');
   await typeName(medium);
   await key('0');
   await state('select');
@@ -284,6 +535,9 @@ async function test() {
   assert.equal(await run("document.querySelector('#performance .round').textContent"), '第 1 轮');
   assert.ok(await run("['paper','tools','clock'].every(id => !document.getElementById(id).offsetWidth)"));
   assert.notEqual(await content('stage-time'), '00:00');
+  assert.equal(await content('question'), '请答一生物概念');
+  assert.equal(await content('recap-title'), '');
+  assert.ok(await run("!document.querySelector('.sky').offsetWidth && clock.offsetLeft > innerWidth * .8 && clock.offsetTop < innerHeight * .1"));
   await snap('acting');
   await key('9');
   await state('pause');
@@ -302,6 +556,7 @@ async function test() {
   assert.equal(await content('duration'), await content('stage-time'));
   assert.equal(await run("document.getElementById('artwork').offsetWidth"), 0);
   await sleep(500);
+  assert.equal(await content('recap-title'), '食物链');
   await snap('acting-result');
   await key(' ');
   await typeName(medium);
@@ -311,6 +566,7 @@ async function test() {
   await until("stage.dataset.state === 'result'");
   assert.equal(await content('winner'), '无人答对');
   assert.equal(await run("document.querySelector('#result .round').textContent"), '第 2 轮');
+  assert.equal(await content('recap-title'), '掩耳盗铃');
   await run("round = 999");
   await key(' ');
   await state('select');
@@ -318,6 +574,7 @@ async function test() {
   await navigate('Ctrl+Enter', 'menu');
   await navigate('2', 'home');
   await key(' ');
+  await state('select');
   assert.equal(await run("document.querySelector('.round').textContent"), '第 1 轮');
   await typeName(short);
   await navigate('Ctrl+Enter', 'menu');
@@ -337,8 +594,23 @@ async function test() {
   const silence = Buffer.concat(Array(450).fill(frame));
   const song = '2 测试 #50% & 第一次.现场';
   fs.writeFileSync(path.join(tempMusic, song + '.MP3'), silence);
-  fs.writeFileSync(path.join(tempMusic, '10 下一首.mp3'), silence);
+  const tagged = require('node-id3').create({
+    title: '测试歌名', artist: '甲 / 乙', album: '新年专辑', composer: '丙', textWriter: '丁',
+    image: fs.readFileSync(path.join(root, 'gala/winter.jpg')),
+  });
+  fs.writeFileSync(path.join(tempMusic, '10 艺人 - 下一首.mp3'), Buffer.concat([tagged, silence]));
+  fs.writeFileSync(path.join(tempMusic, '11 HOYO-MiX - 没有标签 - Live.mp3'), silence);
   fs.writeFileSync(path.join(tempMusic, '1 读取失败.mp3'), 'invalid audio');
+  await run(`{
+    const Player = window.Audio;
+    window.players = [];
+    window.Audio = function () {
+      const player = new Player();
+      players.push(player);
+      return player;
+    };
+    void 0;
+  }`);
   await key(' ');
   await until("stage.dataset.state === 'music'");
   await sleep(1150);
@@ -356,23 +628,61 @@ async function test() {
   await typeName(short);
   await state('celebrating');
   assert.equal(await content('recap-title'), '');
+  assert.ok(await run('!players.at(-1).paused'));
   await until("stage.dataset.state === 'result'");
+  assert.ok(await run('!players.at(-1).paused && players.at(-1).currentTime > 1'));
+  assert.equal(await content('duration'), '00:00');
   assert.equal(await content('recap-title'), song);
   assert.equal(await content('winner'), shortName);
   await sleep(500);
   await snap('music-result');
   await key(' ');
   await until("stage.dataset.state === 'music'");
+  await until("music.title === '测试歌名'");
+  await until('players.at(-2).volume < .9 && players.at(-2).volume > .1 && players.at(-1).volume > .1 && players.at(-1).volume < .9');
+  await until('players.at(-2).paused && players.at(-1).volume === 1');
+  assert.equal(await content('credits'), '');
+  assert.ok(await run("!document.body.innerText.includes('测试歌名') && !cover.hasAttribute('src')"));
   await key('Enter');
   await state('missed');
+  assert.ok(await run('!players.at(-1).paused'));
+  assert.equal(await content('recap-title'), '');
   await until("stage.dataset.state === 'result'");
-  assert.equal(await content('recap-title'), '10 下一首');
+  assert.ok(await run('!players.at(-1).paused && players.at(-1).currentTime > 3'));
+  assert.equal(JSON.parse(fs.readFileSync(progress)).completed, 2);
+  assert.equal(await content('recap-title'), '测试歌名');
+  assert.match(await content('credits'), /艺人甲 \/ 乙专辑新年专辑作曲丙作词丁时长0:1/);
+  await until('cover.naturalWidth > 0 && !sleeve.hidden');
+  await sleep(650);
+  await snap('music-tagged');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('4', 'home');
+  await key(' ');
+  await until("stage.dataset.state === 'music'");
+  assert.equal(await run('round'), 3);
+  assert.equal(await run('music.title'), '没有标签 - Live');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('4', 'home');
+  await key(' ');
+  await until("stage.dataset.state === 'music'");
+  assert.equal(await run('round'), 3);
+  assert.ok(await run("sleeve.hidden && !cover.hasAttribute('src') && !credits.textContent"));
+  await key('Enter');
+  await until("stage.dataset.state === 'result'");
+  assert.equal(await content('recap-title'), '没有标签 - Live');
+  assert.match(await content('credits'), /^艺人11 HOYO-MiX时长/);
+  assert.ok(await run('sleeve.hidden'));
   await key(' ');
   await until("stage.dataset.state === 'music'");
   assert.equal(await run('music.title'), song);
+  assert.equal(await run('round'), 4);
+  await key('9');
+  await state('pause');
+  await key('9');
+  await until("stage.dataset.state === 'music'");
   await navigate('Ctrl+Enter', 'menu');
   const sampleDir = process.env.KIOSK_PHOTOS || path.join(root,'photos');
-  const names = fs.readdirSync(sampleDir).filter(n => /\.jpg$/i.test(n));
+  const names = fs.readdirSync(sampleDir).filter(n => /\.jpg$/i.test(n)).slice(0,2);
   for (const n of names) fs.copyFileSync(path.join(sampleDir,n), path.join(photoDir,n));
   await navigate('5','home');
   await key(' ');
@@ -383,7 +693,7 @@ async function test() {
   await run("document.querySelector('#options button').click()");
   await click('save');
   await until('!saving');
-  assert.equal((await library.list())[0].regions.length, 1);
+  assert.equal((await library.list()).files[0].regions.length, 1);
   await click('next');
   await until('choices.size > 0', 20000);
   const pos = await run('(() => { const r=canvas.getBoundingClientRect(); return [r.x+r.width*.4,r.y+r.height*.4] })()');
@@ -393,7 +703,7 @@ async function test() {
   await until('selected().length === 1');
   await click('save');
   await until('!saving');
-  assert.equal((await library.list())[1].regions[0].label,'自选');
+  assert.equal((await library.list()).files[1].regions[0].label,'自选');
   await navigate('Ctrl+Enter','menu');
   await navigate('5','home');
   await key(' ');
@@ -423,6 +733,8 @@ async function test() {
   await key(' ');
   await until("phase === 'countdown'");
   await until("phase === 'playing'");
+  assert.equal(await run('currentPuzzle.number'), (await listImages())[0].number);
+  assert.equal(await run('nextPuzzle().number'), (await listImages())[1].number);
   await sleep(300);
   await snap('puzzle');
   assert.ok(await run('players.every(p => p.board.groups.length >= 24 && p.timer.textContent !== "00:00.00")'));
@@ -452,7 +764,7 @@ async function test() {
   await navigate('Ctrl+Enter', 'menu');
   assert.equal(win.isVisible(), false);
   assert.deepEqual(errors, []);
-  console.log('PASS: hidden Electron, keyboard navigation, drawing, acting, MP3 playback, photo detection, crop, reveal, touch and puzzle race');
+  console.log('PASS: gala, countdown, looping, announcements, video, keyboard navigation, drawing, acting, MP3 playback, photo detection, crop, reveal, touch and puzzle race');
 }
 
 app.whenReady().then(test).finally(() => {

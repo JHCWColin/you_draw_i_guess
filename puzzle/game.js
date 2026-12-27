@@ -40,13 +40,13 @@ function scaledImage(source, limit) {
 
 async function loadPool() {
   const puzzles = [];
-  for (const file of await window.game.puzzleImages()) {
+  for (const {file, number} of await window.game.puzzleImages()) {
     const image = new Image();
     image.src = `assets/${encodeURIComponent(file)}`;
     try {
       await image.decode();
       const photo = scaledImage(image, 1600);
-      puzzles.push({ name: Object.hasOwn(topicNames, file) ? topicNames[file] : file.replace(/\.[^.]+$/, ''),
+      puzzles.push({ number, name: Object.hasOwn(topicNames, file) ? topicNames[file] : file.replace(/\.[^.]+$/, ''),
         photo, preview: scaledImage(photo, 320), ...puzzleGrid(photo.width / photo.height) });
     } catch {
       console.warn('跳过无法读取的题图', file);
@@ -77,7 +77,11 @@ let drawTimer;
 let drawAnimation;
 let currentPuzzle;
 let pool;
-let lastDraw;
+const cursorKey = 'puzzle-next-v1';
+function nextPuzzle() {
+  const next = Number(sessionStorage.getItem(cursorKey) || 1);
+  return pool.find(p => p.number >= next) || pool[0];
+}
 
 function formatTime(centiseconds) {
   const minutes = Math.floor(centiseconds / 6000);
@@ -165,7 +169,7 @@ function resetRound(puzzle = currentPuzzle) {
   roulette.hidden = true;
   phase = 'ready';
   currentPuzzle = puzzle;
-  puzzleSize.textContent = `${puzzle.columns} × ${puzzle.rows}`;
+  puzzleSize.textContent = `第 ${puzzle.number} 题 · ${puzzle.columns} × ${puzzle.rows}`;
   startButton.disabled = false;
   startButton.textContent = '开始比赛';
   const seed = Math.floor(Math.random() * 4294967296);
@@ -183,7 +187,7 @@ function resetRound(puzzle = currentPuzzle) {
 }
 
 function countdown(puzzle) {
-  lastDraw = puzzle;
+  sessionStorage.setItem(cursorKey, String(puzzle.number + 1));
   resetRound(puzzle);
   phase = 'countdown';
   startButton.disabled = true;
@@ -194,9 +198,9 @@ function countdown(puzzle) {
 }
 
 startButton.addEventListener('click', () => {
-  const options = pool.filter((puzzle) => puzzle !== lastDraw);
+  // The reel can show different previews, but the winner follows the printed order.
+  const chosen = nextPuzzle();
   const pick = (choices) => choices[Math.floor(Math.random() * choices.length)];
-  const chosen = pick(options.length ? options : pool);
   phase = 'drawing';
   startButton.disabled = true;
   startButton.textContent = '抽题中';
@@ -233,7 +237,7 @@ startButton.addEventListener('click', () => {
     });
   }
   drawTimer = setTimeout(() => {
-    drawTitle.textContent = `${chosen.name} · ${chosen.columns} × ${chosen.rows}`;
+    drawTitle.textContent = `第 ${chosen.number} 题 · ${chosen.name} · ${chosen.columns} × ${chosen.rows}`;
     drawTimer = setTimeout(() => countdown(chosen), 550);
   }, duration);
 });
@@ -263,7 +267,7 @@ loadPool().then((loaded) => {
       (groups, timestamp) => onJoined(player, groups, timestamp),
     );
   }
-  resetRound(pool[0]);
+  resetRound(nextPuzzle());
   resetButton.disabled = false;
 }).catch(() => {
   startButton.textContent = '图片不可用';

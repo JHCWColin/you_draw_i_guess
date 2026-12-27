@@ -1,6 +1,10 @@
 /node_modules/
 /music/*
 !/music/.gitkeep
+/programs/*
+!/programs/.gitkeep
 /dist/
 /photos/*
 !/photos/.gitkeep
+/puzzle/assets/*.[jJ][pP][gG]
+/puzzle/order.json

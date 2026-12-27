@@ -5,11 +5,13 @@ const canvas = $('#photo');
 const ctx = canvas.getContext('2d');
 const statusLine = $('#status');
 const choices = new Map();
-let files = [], index = 0, source, drag, saving = false;
+let files = [], index = 0, source, drag, saving = false, fixed = false;
 const selected = () => [...choices].filter(([, btn]) => btn.ariaPressed === 'true').map(([r]) => r);
 function count() { $('#count').textContent = ' · 已选 ' + selected().length; }
 function updateLabel(i) {
-  menu.options[i].textContent = (i+1) + ' / ' + files.length + '   ' + files[i].name + (files[i].regions.length ? '  ✓' : '');
+  const f = files[i];
+  menu.options[i].textContent = (fixed ? '第 ' + (f.order+1) + ' 题' : (i+1) + ' / ' + files.length) + '   ' +
+    (fixed ? f.answer + ' · ' + f.region.label : f.name + (f.regions.length ? '  ✓' : ''));
 }
 function draw(region) {
   if (!source) return;
@@ -64,8 +66,16 @@ async function openPhoto(i) {
   $('#save').disabled = true;
   $('#options').replaceChildren();
   choices.clear();
-  count();
+  if (!fixed) count();
   ctx.clearRect(0,0,canvas.width,canvas.height);
+  if (fixed) {
+    const current = await window.game.photos().catch(() => null);
+    if (id !== request) return;
+    if (!current?.files.some(f => f.order === file.order && f.stamp === file.stamp && f.answer === file.answer)) {
+      statusLine.textContent = '该题已停用，请重新进入预览以刷新题单';
+      return;
+    }
+  }
   const image = new Image();
   image.src = file.url;
   try { await image.decode(); } catch {
@@ -73,6 +83,19 @@ async function openPhoto(i) {
     return;
   }
   if (id !== request) return;
+  if (fixed) {
+    canvas.width = 1280;
+    canvas.height = 800;
+    const result = canvas.cloneNode();
+    result.removeAttribute('id');
+    result.removeAttribute('style');
+    $('#options').append(result);
+    resize();
+    drawPhoto(canvas, image, file, 0);
+    drawPhoto(result, image, file, 1);
+    statusLine.textContent = '固定题单 · ' + file.answer + ' · ' + file.region.label + '　按 Ctrl + Enter 返回';
+    return;
+  }
   source = image;
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
@@ -133,9 +156,22 @@ menu.onchange = () => openPhoto(menu.selectedIndex);
 $('#next').onclick = () => openPhoto(index+1);
 $('#previous').onclick = () => openPhoto(index-1);
 $('#save').disabled = true;
-window.game.photos().then(list => {
-  files = list;
+window.game.photos().then(library => {
+  ({files, fixed} = library);
+  if (fixed) {
+    document.body.classList.add('fixed');
+    $('h1').textContent = '猜猜背 · 题目预览';
+    $('section:first-child h2').textContent = '开局线索';
+    $('section:last-child h2').textContent = '揭晓画面';
+    $('#save').hidden = true;
+    $('#previous').textContent = '上一题';
+    $('#next').textContent = '下一题';
+    if (!files.length) {
+      statusLine.textContent = '没有可用题目，请检查题单、照片和不投屏名单';
+      return;
+    }
+  }
   if (!files.length) { statusLine.textContent = '请先把照片放进 photos 文件夹，再重新进入'; return; }
   files.forEach((_,i) => { menu.add(new Option()); updateLabel(i); });
   openPhoto(0);
-}).catch(() => { statusLine.textContent = '请检查 photos 文件夹和 clips.json'; });
+}).catch(() => { statusLine.textContent = '请检查 photos 文件夹、题单和选区记录'; });

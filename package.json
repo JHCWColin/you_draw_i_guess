@@ -6,12 +6,14 @@
   "scripts": {
     "start": "electron .",
     "portable": "node portable.cjs",
-    "test": "electron tests/kiosk.cjs"
+    "test": "node --test tests/music-progress.cjs tests/photo-deck.cjs && electron tests/kiosk.cjs",
+    "installer": "node portable.cjs --installer"
   },
   "devDependencies": {
     "electron": "45.5.0"
   },
   "dependencies": {
-    "@vladmandic/face-api": "1.7.15"
+    "@vladmandic/face-api": "1.7.15",
+    "node-id3": "0.2.9"
   }
 }

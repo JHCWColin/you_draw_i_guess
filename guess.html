@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; media-src 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self'">
     <title>元旦联欢 · 你画我猜</title>
     <link rel="stylesheet" href="screen.css">
     <script defer src="sky.js"></script>
@@ -33,7 +33,7 @@
           </svg>
         </div>
         <p class="prompt">按 <kbd>空格键</kbd> 开始游戏</p>
-        <p id="prepare-hint">赛前按 P 选择照片局部</p>
+        <p id="prepare-hint">赛前按 P 预览题目</p>
       </section>
       <section id="photo-game">
         <div class="festival"><span class="round"></span><time id="photo-time"></time></div>
@@ -42,7 +42,11 @@
       </section>
       <section class="scene" id="no-photos">
         <h2>还没有可用的照片局部</h2>
-        <p class="prompt">请把照片放进 photos 文件夹，按 <kbd>P</kbd> 预览并保存局部</p>
+        <p class="prompt">请检查 photos 文件夹，按 <kbd>P</kbd> 预览，按空格重试</p>
+      </section>
+      <section class="scene" id="question-error">
+        <h2 id="question-notice"></h2>
+        <p class="prompt">请检查题库.json，按 <kbd>空格键</kbd> 重试</p>
       </section>
       <section class="scene" id="select">
         <div class="festival round"></div>
@@ -73,6 +77,7 @@
       <canvas id="paper" aria-label="绘画区"></canvas>
       <div id="eraser-guides" aria-hidden="true"></div>
       <output id="letter-count" aria-label="已输入字母数"></output>
+      <h2 id="question">请答一<span id="category"></span></h2>
       <time id="clock">00:00</time>
       <div id="tools">
         <div id="sizes" hidden>
@@ -138,18 +143,20 @@
         <div class="festival round"></div>
         <div class="recap">
           <canvas id="artwork" aria-label="本轮作品"></canvas>
+          <div id="sleeve" hidden><img id="cover" alt="专辑封面"></div>
           <div class="stats">
-            <h2 id="recap-title">本轮回顾</h2>
+            <h2 id="recap-title"></h2>
+            <dl id="credits" hidden></dl>
             <dl>
               <dt id="player-role">绘画选手</dt><dd id="by"></dd>
-              <dt>答对者</dt><dd id="winner"></dd>
+              <dt id="winner-label">答对者</dt><dd id="winner"></dd>
               <dt>本轮用时</dt><dd id="duration"></dd>
             </dl>
           </div>
         </div>
         <p class="prompt">按 <kbd>空格键</kbd> 进入下一轮</p>
       </section>
-      <div class="back-hint">Ctrl + Enter 返回首页</div>
+      <div class="back-hint">Ctrl + Enter 返回游戏大厅</div>
     </main>
   </body>
 </html>

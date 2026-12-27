@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self' file:">
+    <title>2027 元旦联欢晚会</title>
+    <link rel="preload" href="gala/MaShanZheng.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="gala/gala.css">
+    <script defer src="gala/background.js"></script>
+    <script defer src="gala/gala.js"></script>
+  </head>
+  <body>
+    <audio id="background-music" loop preload="auto"></audio>
+    <main id="stage" data-state="gala">
+      <div class="landscape" aria-hidden="true">
+        <video id="winter" autoplay muted loop playsinline disablepictureinpicture src="gala/winter.mp4" poster="gala/winter.jpg"></video>
+      </div>
+      <section id="welcome">
+        <h1>
+          <span class="year"><img src="gala/year.svg" alt="2027"><i></i><i></i><i></i></span>
+          <span class="calligraphy"><span>元</span><span>旦</span><span>联</span><span>欢</span><span>晚</span><span>会</span></span>
+        </h1>
+        <div class="countdown">
+          <p class="caption" id="caption">距离新年还有</p>
+          <div id="clock" role="timer">
+            <span><b></b>天</span><span><b></b>时</span><span><b></b>分</span><span><b></b>秒</span>
+          </div>
+        </div>
+      </section>
+      <section id="announcement">
+        <p class="caption" id="intro"></p>
+        <h2 id="title"></h2>
+        <div id="versions" role="group" aria-label="选择播放版本">
+          <button type="button" data-media="8-伴奏">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path fill="currentColor" d="M15 11 41 5v8l-26 6z"/>
+              <path d="M16 11v24M40 7v23"/>
+              <g fill="currentColor"><ellipse cx="10" cy="36" rx="6" ry="4.5"/><ellipse cx="34" cy="31" rx="6" ry="4.5"/></g>
+            </svg>
+            伴奏版
+          </button>
+          <button type="button" data-media="8-原唱">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <rect x="16" y="4" width="16" height="26" rx="8"/>
+              <path d="M10 20v2a14 14 0 0 0 28 0v-2M24 36v7m-8 0h16M17 15h4m-4 6h4m6-6h4m-4 6h4"/>
+            </svg>
+            原唱版
+          </button>
+        </div>
+      </section>
+      <video id="performance" playsinline preload="auto" disablepictureinpicture hidden></video>
+      <button type="button" id="start-movie" aria-label="开始播放" hidden>
+        <svg viewBox="0 0 64 64" aria-hidden="true">
+          <path d="M16 10Q16 4 22 7L59 28Q65 32 59 36L22 57Q16 60 16 54Z" fill="currentColor"/>
+        </svg>
+      </button>
+      <div id="controls" role="group" aria-label="视频播放控制" hidden>
+        <button id="toggle" type="button" aria-label="暂停">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+            <path class="play" d="M6 3l15 9-15 9z"/>
+          </svg>
+        </button>
+        <time id="position">0:00</time>
+        <input type="range" id="seek" aria-label="播放进度" min="0" max="0" value="0" step="0.1">
+        <time id="length">0:00</time>
+        <button id="sound" type="button" aria-label="静音">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 9h4l6-5v16l-6-5H2z"/>
+            <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path class="loud" d="M15 8q4 4 0 8m3-11q7 7 0 14"/>
+              <path class="muted" d="m16 9 6 6m0-6-6 6"/>
+            </g>
+          </svg>
+        </button>
+        <input type="range" id="volume" aria-label="音量" min="0" max="1" value="1" step="0.01">
+      </div>
+      <button id="back" type="button" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 12H4m7-7-7 7 7 7"/>
+        </svg>
+        返回上一页
+      </button>
+    </main>
+  </body>
+</html>

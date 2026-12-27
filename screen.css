@@ -232,9 +232,77 @@ h2 { font-size: min(10vmin, 8vw); line-height: 1.4; }
 #stage:not([data-mode="drawing"]) :is(#artwork, #clock, #paper) { display: none; }
 #stage:not([data-mode="drawing"])[data-state="pause"] .sky { display: block; }
 #stage:not([data-mode="drawing"]) .recap { justify-content: center; }
-#stage:not([data-mode="drawing"]) .stats { width: min(84vw, 110vh); text-align: center; }
-#stage:not([data-mode="drawing"]) .stats h2 { font-size: min(11vmin, 10vw); }
-#stage:not([data-mode="drawing"]) dl { width: min(60vw, 60vh); margin: 4vmin auto 0; text-align: left; }
+#stage[data-mode="acting"] .stats { width: min(84vw, 110vh); text-align: center; }
+#stage[data-mode="acting"] dl { width: min(60vw, 60vh); margin: 4vmin auto 0; text-align: left; }
+
+/* Drawing and acting share the same clue and compact stopwatch. */
+[data-state="question-error"] #question-error { display: flex; }
+#question-notice { font-size: 5vmin; }
+#question {
+  display: none;
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  pointer-events: none;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: white;
+}
+#category { color: var(--gold); margin-left: .16em; }
+[data-state="drawing"] #question {
+  display: block;
+  top: 2.5vmin;
+  width: 64vw;
+  font: 600 3.6vmin/1.15 "Microsoft YaHei", sans-serif;
+  text-shadow: 0 1px 5px #000;
+}
+[data-state="acting"] .sky { display: none; }
+[data-state="acting"] #question {
+  display: block;
+  top: 50%;
+  translate: -50% -50%;
+  width: 92vw;
+  font-size: min(12vmin, 10vw);
+  line-height: 1.28;
+  text-wrap: balance;
+}
+[data-state="acting"] #performance .round {
+  position: absolute;
+  top: 2.6vmin;
+  left: 50%;
+  translate: -50% 0;
+  color: #ffffffa6;
+  font-size: 2.8vmin;
+}
+[data-state="acting"] #performance .round::before,
+[data-state="acting"] #performance .round::after { display: none; }
+[data-state="acting"] #performance > h2 {
+  position: absolute;
+  bottom: 6vmin;
+  color: #ffffffa6;
+  font-size: 3.5vmin;
+  font-weight: 500;
+}
+#clock, [data-state="acting"] #stage-time {
+  position: absolute;
+  top: 2.6vmin;
+  right: 3.5vmin;
+  color: #ffffffdb;
+  font: 600 3.8vmin/1 "Segoe UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 6px #000;
+}
+:is([data-mode="drawing"], [data-mode="acting"]) #recap-title {
+  font-size: min(11vmin, 7.3vw);
+  line-height: 1.2;
+  max-height: 27vh;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+[data-mode="acting"] #recap-title { font-size: min(15vmin, 13vw); }
+@media (orientation: portrait) {
+  [data-mode="drawing"] #recap-title { max-height: 12vh; }
+}
 
 /* Listening round */
 #listening, [data-mode="music"] :is(#performance > h2, #player-role, #by) { display: none; }
@@ -244,7 +312,70 @@ h2 { font-size: min(10vmin, 8vw); line-height: 1.4; }
 #music-status { font-size: min(8.5vmin, 6vw); }
 #music-notice { font-size: 7vmin; }
 #music-tip { color: #ded8ff; font-size: 4vmin; margin-bottom: 3vmin; }
-[data-mode="music"] #recap-title { max-height: 35vh; overflow-wrap: anywhere; overflow: auto; touch-action: pan-y; }
+#sleeve {
+  width: min(37vw, 58vh);
+  padding-right: min(5vw, 8vh);
+  position: relative;
+  flex: none;
+  animation: appear .55s ease-out;
+}
+#sleeve::before {
+  content: "";
+  position: absolute;
+  height: 94%;
+  aspect-ratio: 1;
+  top: 3%;
+  right: 0;
+  border-radius: 50%;
+  background:
+    repeating-radial-gradient(transparent 0 2px, #aba9d322 2px 3px),
+    conic-gradient(from -30deg, #07081a, #57546c 18%, #101020 29% 37%, #3d3852, #101020 58%, #07081a);
+  box-shadow: inset 0 0 0 .45vmin #110f22, 0 .8vmin 2vmin #08052480;
+}
+#cover {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: #131029;
+  border-radius: 1.5vmin;
+  box-shadow: 0 1vmin 4vmin #0e052a99, 0 0 0 2px #ffffff52;
+}
+[data-mode="music"] .recap { width: min(87vw, 154vh); gap: 5vw; }
+[data-mode="music"] .stats {
+  width: min(100%, 94vh);
+  min-width: 0;
+  font-size: min(3.6vh, 2.45vw);
+  max-height: 61vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+[data-mode="music"] #recap-title {
+  font-size: 2.1em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+#credits {
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  margin: 1em 0 0;
+  gap: .45em .9em;
+}
+[data-mode="music"] .stats dt { font-size: .84em; white-space: nowrap; }
+#credits dd { text-align: left; font-size: 1em; line-height: 1.35; font-weight: 500; }
+#credits dt:first-child + dd { font-weight: 700; color: #98f6e1; font-size: 1.18em; }
+[data-mode="music"] .stats dl:last-child {
+  border-top: 1px solid #e6dcff55;
+  padding-top: .9em;
+  margin-top: 1em;
+  grid-template-columns: auto 1fr auto auto;
+  gap: .55em;
+  align-items: baseline;
+}
+[data-mode="music"] .stats dl:last-child dd { text-align: left; font-size: 1.06em; }
 #tools {
   position: absolute;
   bottom: 0;
@@ -372,6 +503,9 @@ dd { font-size: min(4vmin, 3.2vw); font-weight: 700; text-align: right; font-var
   #artwork { width: 43vw; height: 43vh; }
   .stats { width: 72vw; text-align: center; }
   dt { text-align: left; }
+  [data-mode="music"] .stats { font-size: 3.1vw; max-height: 38vh; }
+  [data-mode="music"] #result { gap: 3vmin; }
+  #sleeve { width: min(48vw, 29vh); }
 }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; }

@@ -1,0 +1,24 @@
+<svg viewBox="0 0 620 132" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gold" x2="0" y2="1">
+      <stop stop-color="#ffde9e"/>
+      <stop offset=".39" stop-color="#ffffec"/>
+      <stop offset=".84" stop-color="#ffce85"/>
+      <stop offset="1" stop-color="#ffefa9"/>
+    </linearGradient>
+    <path id="two" d="M10 32C15 6 43 -6 62 2C82 11 72 37 49 51L13 73C35 66 58 88 73 64Q75 62 74 66C62 101 28 69 4 85Q-2 88 2 81C20 65 58 46 58 17C58 -5 23 1 16 28Q28 21 27 32C24 45 6 45 10 32Z"/>
+    <g id="wing">
+      <path d="M9 72C73 17 122 112 159 53C124 117 71 21 9 72Z"/>
+      <path d="M31 65C80 46 109 107 146 73C112 109 78 48 31 65Z"/>
+      <path d="M88 42Q89 55 100 56Q89 57 88 70Q87 57 76 56Q87 55 88 42M52 75l2 4 4 2-4 2-2 4-2-4-4-2 4-2Z"/>
+      <circle cx="113" cy="47" r="2.2"/><circle cx="24" cy="76" r="1.8"/>
+    </g>
+  </defs>
+  <g fill="url(#gold)">
+    <use href="#wing"/><use href="#wing" transform="translate(620) scale(-1 1)"/>
+    <use href="#two" x="162" y="22"/>
+    <path fill-rule="evenodd" d="M260 108C221 108 246 20 286 20S301 108 260 108ZM260 105C282 105 309 23 286 23S237 105 260 105Z"/>
+    <use href="#two" x="306" y="22"/>
+    <path d="M391 49Q394 21 416 22C435 23 446 30 460 20Q463 18 461 23C440 54 419 61 410 101C406 119 384 119 393 100C405 74 436 51 451 33C429 46 406 22 394 50Q390 54 391 49Z"/>
+  </g>
+</svg>

@@ -1,7 +1,7 @@
-const { app, BrowserWindow, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, powerSaveBlocker } = require('electron');
 const path = require('node:path');
 const listImages = require('./puzzle/images.cjs');
-const listTracks = require('./tracks.cjs');
+const musicLibrary = require('./tracks.cjs');
 
 let kioskWindow;
 
@@ -15,7 +15,17 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('puzzle:images', listImages);
     const root = app.isPackaged ? path.dirname(process.execPath) : __dirname;
     const photos = require('./photos.cjs')(path.join(root, 'photos'));
-    ipcMain.handle('music:list', () => listTracks(path.join(root, 'music')));
+    const music = musicLibrary(path.join(root, 'music'), path.join(app.getPath('userData'), 'music-progress-2027.json'));
+    ipcMain.handle('music:list', music.list);
+    ipcMain.on('music:finish', (_, url, round) => music.finish(url, round));
+    ipcMain.handle('music:details', (_, url) => music.details(url));
+    // On the show computer both launchers use the folder beside the portable EXE.
+    const portableMedia = path.join(__dirname, 'dist', '元旦联欢', 'programs');
+    const media = !app.isPackaged && require('node:fs').existsSync(portableMedia)
+      ? portableMedia : path.join(root, 'programs');
+    ipcMain.handle('program:media', require('./programs.cjs')(media));
+    const questionFile = path.join(path.dirname(media), '题库.json');
+    ipcMain.handle('questions:list', require('./questions.cjs')(questionFile));
     ipcMain.handle('photos:list', photos.list);
     ipcMain.handle('photos:save', (_, selection) => photos.save(selection));
 
@@ -26,6 +36,7 @@ if (!app.requestSingleInstanceLock()) {
       title: '元旦联欢',
       webPreferences: {
         preload: path.join(__dirname, 'preload.cjs'),
+        autoplayPolicy: 'no-user-gesture-required',
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
@@ -41,7 +52,8 @@ if (!app.requestSingleInstanceLock()) {
     });
 
     kioskWindow.once('ready-to-show', () => kioskWindow.show());
-    kioskWindow.loadFile('index.html');
+    powerSaveBlocker.start('prevent-display-sleep');
+    kioskWindow.loadFile('gala.html');
   });
 
   app.on('window-all-closed', () => app.quit());

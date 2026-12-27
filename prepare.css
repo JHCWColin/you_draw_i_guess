@@ -17,3 +17,6 @@ section { display:grid; grid-template-rows:auto 1fr; min-height:0; min-width:0; 
 #status { flex:1; color:#d8d3f0; }
 #save { color:#211943; background:#ffda70; font-weight:bold; }
 button:disabled { opacity:.48; }
+.fixed #photo { cursor:default; }
+.fixed #options { display:grid; grid-template-columns:1fr; align-content:center; border-radius:1em; background:#0c0a20; padding:0; }
+.fixed #options canvas { margin:0; }

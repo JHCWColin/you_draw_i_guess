@@ -1,0 +1,54 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { test } = require('node:test');
+const library = require(path.join(process.env.KIOSK_TEST_APP || path.resolve(__dirname, '..'), 'tracks.cjs'));
+
+test('printed order survives restart and missing tracks without renumbering', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kiosk-fixed-'));
+  t.after(() => fs.rmSync(folder, {recursive:true, force:true}));
+  const order = ['third.mp3', 'first.mp3', 'second.mp3'];
+  for (const name of order) fs.writeFileSync(path.join(folder, name), '');
+  fs.writeFileSync(path.join(folder, 'order.json'), JSON.stringify(order));
+  const open = () => library(folder, path.join(folder,'progress.json'), () => assert.fail('unexpected shuffle'));
+  const music = open();
+  const {tracks} = await music.list();
+  assert.deepEqual(tracks.map(s => s.title), ['third','first','second']);
+  music.finish(tracks[0].url, 1);
+  assert.deepEqual((await open().list()).tracks.map(s => s.number), [2,3,1]);
+  fs.unlinkSync(path.join(folder, order[1]));
+  const resumed = open();
+  const playlist = await resumed.list();
+  assert.deepEqual(playlist.tracks.map(s => s.number), [3,1]);
+  resumed.finish(playlist.tracks[0].url, playlist.round);
+  assert.equal((await open().list()).tracks[0].number, 1);
+});
+
+test('shuffle once, resume at 21 after restart, and repeat the same 66 songs in order', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kiosk-playlist-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const progress = path.join(folder, 'progress.json');
+  const names = Array.from({ length: 66 }, (_, i) => (i + 1) + '.mp3');
+  for (const name of names) fs.writeFileSync(path.join(folder, name), '');
+  const first = library(folder, progress, () => .25);
+  const { tracks, round } = await first.list();
+  assert.equal(round, 1);
+  assert.equal(new Set(tracks.map(song => song.url)).size, 66);
+  assert.notDeepEqual(tracks.map(song => song.title + '.mp3'), names);
+  for (let i = 0; i < 20; i++) first.finish(tracks[i].url, i + 1);
+  first.finish(tracks[19].url, 20);
+  const resumed = library(folder, progress, () => assert.fail('unexpected reshuffle'));
+  const next = await resumed.list();
+  assert.equal(next.round, 21);
+  assert.deepEqual(next.tracks, [...tracks.slice(20), ...tracks.slice(0, 20)]);
+  assert.deepEqual(await resumed.list(), next);
+  for (let i = 20; i < tracks.length; i++) resumed.finish(tracks[i].url, i + 1);
+  assert.deepEqual(await resumed.list(), { tracks, round: 67 });
+  fs.unlinkSync(path.join(folder, tracks[0].title + '.mp3'));
+  fs.writeFileSync(path.join(folder, '新增.mp3'), '');
+  const changed = await resumed.list();
+  assert.deepEqual(changed.tracks.slice(0, -1), tracks.slice(1));
+  assert.equal(changed.tracks.at(-1).title, '新增');
+});

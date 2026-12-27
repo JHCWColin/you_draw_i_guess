@@ -34,6 +34,7 @@ for (const code of roster.keys()) {
   }
 }
 
+let questions;
 let round = 1;
 let artist;
 let typed = '';
@@ -61,10 +62,15 @@ function enter(state) {
   stage.dataset.state = state;
 }
 
-function beginRound() {
+function setRound(number, printedNumber = number) {
+  round = number;
   for (const label of document.querySelectorAll('.round')) {
-    label.textContent = `第 ${round} 轮`;
+    label.textContent = `第 ${printedNumber} 轮`;
   }
+}
+
+async function beginRound() {
+  setRound(round);
   if (photos) {
     elapsed = 0;
     photos.play();
@@ -72,11 +78,27 @@ function beginRound() {
   }
   if (music) {
     elapsed = 0;
-    music.playRound(round);
+    music.playRound();
     return;
   }
+  if (!questions) {
+    enter('question-loading');
+    const deck = await window.game.questions(acting ? '你演我猜' : '你画我猜').catch(() => null);
+    if (!deck?.questions) {
+      $('#question-notice').textContent = deck?.error || '无法读取题库';
+      enter('question-error');
+      return;
+    }
+    questions = deck.questions;
+  }
+  $('#category').textContent = currentQuestion().type;
+  $('#recap-title').textContent = '';
   enter('select');
   if (!acting) board.reset();
+}
+
+function currentQuestion() {
+  return questions[(round - 1) % questions.length];
 }
 
 function introduce(name) {
@@ -110,18 +132,37 @@ function stopClock() {
 }
 
 function showResult(winner) {
-  if (music) $('#recap-title').textContent = music.title;
-  else $('#by').textContent = artist;
+  if (!music) {
+    $('#by').textContent = artist;
+    $('#recap-title').textContent = currentQuestion().answer;
+  }
+  if (music) $('#winner-label').textContent = winner ? '答对者' : '本轮结果';
   $('#winner').textContent = winner || '无人答对';
   $('#duration').textContent = clock.textContent;
   if (playState === 'drawing') board.preview($('#artwork'));
   enter('result');
-  if (music) music.fitTitle();
+  if (music) music.reveal();
+  else fitAnswer();
 }
+
+function fitAnswer() {
+  const title = $('#recap-title');
+  title.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(title).fontSize);
+  // CJK glyphs can extend past a single line box even when the answer fits.
+  const limit = parseFloat(getComputedStyle(title).maxHeight);
+  while ((title.scrollHeight > limit + 1 || title.scrollWidth > title.clientWidth + 1) && size > 12) {
+    size *= .92;
+    title.style.fontSize = size + 'px';
+  }
+}
+window.addEventListener('resize', () => {
+  if (questions && stage.dataset.state === 'result') fitAnswer();
+});
 
 function finishRound(winner) {
   if (stage.dataset.state === playState) stopClock();
-  music?.pause();
+  music?.finish(round);
   if (photos) {
     cue(winner ? 'win' : 'miss');
     photos.reveal(winner);
@@ -177,7 +218,7 @@ window.addEventListener('keydown', event => {
   if (photos && ['home', 'no-photos'].includes(state) && letter.toLowerCase() === 'p') {
     location.replace('prepare.html');
   } else if (key === ' ') {
-    if (['home', 'result', 'photo-result', 'music-error', 'no-photos'].includes(state)) {
+    if (['home', 'result', 'photo-result', 'music-error', 'no-photos', 'question-error'].includes(state)) {
       if (state === 'result' || state === 'photo-result') round++;
       beginRound();
       if (!music) cue('select');

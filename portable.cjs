@@ -11,7 +11,7 @@ const compiler = process.env.ISCC || [
 ].filter(Boolean).map(base => path.join(base, 'Inno Setup 6', 'ISCC.exe')).find(file => fs.existsSync(file));
 if (installer && !compiler) throw new Error('请安装 Inno Setup 6.7.3，或将 ISCC 环境变量设为 ISCC.exe 的路径');
 // A clone without Git LFS contains tiny text pointers instead of playable assets.
-for (const folder of ['gala', 'programs', 'music', 'photos', 'puzzle/assets']) {
+for (const folder of ['gala', 'programs', 'music', 'photos', 'puzzle/assets', 'ambient']) {
   for (const entry of fs.readdirSync(path.join(__dirname, folder), {withFileTypes: true})) {
     if (!entry.isFile()) continue;
     const file = path.join(__dirname, folder, entry.name);
@@ -24,7 +24,15 @@ const dist = path.join(__dirname, 'dist');
 fs.mkdirSync(dist, {recursive: true});
 const out = installer ? fs.mkdtempSync(path.join(dist, 'setup-stage-')) : path.join(dist, '元旦联欢');
 const app = path.join(out, 'resources', 'app');
-const copy = (from, to) => fs.cpSync(from, to, { recursive: true });
+const copy = (from, to) => {
+  if (!fs.statSync(from).isDirectory()) {
+    fs.mkdirSync(path.dirname(to), {recursive: true});
+    fs.copyFileSync(from, to);
+    return;
+  }
+  fs.mkdirSync(to, {recursive: true});
+  for (const entry of fs.readdirSync(from)) copy(path.join(from, entry), path.join(to, entry));
+};
 if (!installer && fs.existsSync(out)) throw new Error('请先将已有的 dist/元旦联欢 文件夹改名，保留其中的素材和框选记录。');
 for (const file of fs.readdirSync(runtime)) {
   if (file === 'resources') continue;
@@ -36,7 +44,7 @@ for (const name of fs.readdirSync(__dirname)) {
     copy(path.join(__dirname, name), path.join(app, name));
   }
 }
-for (const name of ['music','programs','题库.json','使用说明.md']) copy(path.join(__dirname, name), path.join(out, name));
+for (const name of ['music','programs','ambient','题库.json','使用说明.md']) copy(path.join(__dirname, name), path.join(out, name));
 const api = 'node_modules/@vladmandic/face-api';
 for (const name of ['node-id3', 'iconv-lite', 'safer-buffer']) {
   copy(path.join(__dirname, 'node_modules', name), path.join(app, 'node_modules', name));

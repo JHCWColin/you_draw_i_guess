@@ -1,5 +1,7 @@
 const TAB_MARGIN = 0.24;
-const FIELD_WIDTH = 12;
+const FIELD_WIDTH = 9.2;
+const FIELD_HEIGHT_SCALE = 7.8;
+const MIN_FIELD_HEIGHT = 7.4;
 const SNAP_DURATION = 115;
 const MIN_ZOOM = 0.88;
 const MAX_ZOOM = 1.14;
@@ -60,13 +62,13 @@ function clamp(value, min, max) {
 function scatter(count, tileHeight, fieldHeight, seed) {
   const random = puzzleRandom(seed);
   const slots = [];
-  const stepY = Math.max(1.6, 1.58 * tileHeight);
-  for (let row = 0; row < 7; row++) {
-    for (let column = 0; column < 7; column++) {
-      if (row === 3 && column >= 2 && column <= 4) continue;
+  const stepY = Math.max(1.18, 1.18 * tileHeight);
+  for (let row = 0; row < 5; row++) {
+    for (let column = 0; column < 6; column++) {
+      if (row === 2 && column >= 2 && column <= 4) continue;
       slots.push({
-        x: FIELD_WIDTH / 2 + (column - 3) * 1.65 + (random() - 0.5) * 0.17,
-        y: fieldHeight / 2 + (row - 3) * stepY + (random() - 0.5) * (stepY - 1.48 * tileHeight),
+        x: FIELD_WIDTH / 2 + (column - 2.5) * 1.42 + (random() - 0.5) * 0.17,
+        y: fieldHeight / 2 + (row - 2) * stepY + (random() - 0.5) * (stepY - 1.08 * tileHeight),
       });
     }
   }
@@ -75,9 +77,9 @@ function scatter(count, tileHeight, fieldHeight, seed) {
     for (let attempt = 0; attempt < 10; attempt++) {
       const x = spot.x + (random() - 0.5) * 1.9;
       const y = spot.y + (random() - 0.5) * 1.5;
-      if (x < 0.85 || x > FIELD_WIDTH - 0.85 || y < 0.85 * tileHeight || y > fieldHeight - 0.85 * tileHeight) continue;
-      if (Math.abs(x - FIELD_WIDTH / 2) < 2 && Math.abs(y - fieldHeight / 2) < 1.3) continue;
-      if (positions.some((other) => other !== spot && Math.abs(x - other.x) < 1.48 &&
+      if (x < 0.85 || x > FIELD_WIDTH - 0.85 || y < 0.84 * tileHeight || y > fieldHeight - 0.84 * tileHeight) continue;
+      if (Math.abs(x - FIELD_WIDTH / 2) < 1.2 && Math.abs(y - fieldHeight / 2) < 0.65 * tileHeight) continue;
+      if (positions.some((other) => other !== spot && Math.abs(x - other.x) < 1.36 &&
           Math.abs(y - other.y) < 1.48 * tileHeight)) continue;
       spot.x = x;
       spot.y = y;
@@ -88,11 +90,12 @@ function scatter(count, tileHeight, fieldHeight, seed) {
 }
 
 class PuzzleBoard {
-  constructor(element, canDrag, onJoined) {
+  constructor(element, canDrag, onJoined, onRejected) {
     this.canvas = element.querySelector('.board-canvas');
     this.ctx = this.canvas.getContext('2d');
     this.canDrag = canDrag;
     this.onJoined = onJoined;
+    this.onRejected = onRejected;
     this.groups = [];
     this.drags = new Map();
     this.panPointers = new Map();
@@ -101,8 +104,8 @@ class PuzzleBoard {
     this.canvas.addEventListener('pointerdown', (event) => this.grab(event));
     this.canvas.addEventListener('pointermove', (event) => this.move(event));
     this.canvas.addEventListener('pointerup', (event) => this.release(event));
-    this.canvas.addEventListener('pointercancel', (event) => this.releasePointer(event.pointerId));
-    this.canvas.addEventListener('lostpointercapture', (event) => this.releasePointer(event.pointerId));
+    this.canvas.addEventListener('pointercancel', (event) => this.cancelDrag(event.pointerId));
+    this.canvas.addEventListener('lostpointercapture', (event) => this.cancelDrag(event.pointerId));
     new ResizeObserver(() => this.resize()).observe(this.canvas);
   }
 
@@ -112,7 +115,7 @@ class PuzzleBoard {
     const { photo, columns, rows } = puzzle;
     const tileHeight = photo.height * columns / (photo.width * rows);
     this.tileHeight = tileHeight;
-    this.fieldHeight = 11.6 * Math.max(1, tileHeight);
+    this.fieldHeight = Math.max(MIN_FIELD_HEIGHT, FIELD_HEIGHT_SCALE * tileHeight);
     const spots = scatter(columns * rows, tileHeight, this.fieldHeight, seed);
     this.groups = spots.map((spot, index) => {
       const column = index % columns;
@@ -223,11 +226,14 @@ class PuzzleBoard {
     const point = this.world(screen);
     const group = this.hitTest(point, event.pointerType);
     if (group) {
-      if (group.held || group.animation) return;
+      if (group.held || group.animation || group.returning) return;
       group.held = true;
       this.groups.splice(this.groups.indexOf(group), 1);
       this.groups.push(group);
-      this.drags.set(event.pointerId, { group, screen, offsetX: point.x - group.x, offsetY: point.y - group.y });
+      this.drags.set(event.pointerId, {
+        group, screen, startX: group.x, startY: group.y,
+        offsetX: point.x - group.x, offsetY: point.y - group.y,
+      });
     } else {
       if (this.panPointers.size === 2) return;
       this.panPointers.set(event.pointerId, screen);
@@ -258,7 +264,51 @@ class PuzzleBoard {
     const drag = this.drags.get(event.pointerId);
     if (drag) this.move(event);
     this.releasePointer(event.pointerId);
-    if (drag?.moved) this.connect(drag.group, event.timeStamp);
+    if (!drag?.moved) return;
+    if (this.hasExcessiveOverlap(drag.group)) {
+      this.returnToStart(drag);
+      this.onRejected?.();
+      return;
+    }
+    this.connect(drag.group, event.timeStamp);
+  }
+
+  cancelDrag(pointerId) {
+    const drag = this.drags.get(pointerId);
+    this.releasePointer(pointerId);
+    if (drag?.moved) this.returnToStart(drag);
+  }
+
+  returnToStart(drag) {
+    drag.group.returning = { x: drag.startX, y: drag.startY, started: performance.now() };
+    this.invalidate();
+  }
+
+  hasExcessiveOverlap(group) {
+    const steps = [0.18, 0.4, 0.6, 0.82];
+    const { ctx } = this;
+    ctx.save();
+    ctx.resetTransform();
+    for (const piece of group.pieces) {
+      for (const horizontal of steps) {
+        for (const vertical of steps) {
+          const x = group.x + piece.column + horizontal;
+          const y = group.y + (piece.row + vertical) * this.tileHeight;
+          let overlaps = 0;
+          for (const other of this.groups) {
+            if (other === group) continue;
+            if (!ctx.isPointInPath(other.path, x - other.x, y - other.y)) continue;
+            overlaps += 1;
+            if (overlaps > 4) {
+              ctx.restore();
+              return true;
+            }
+          }
+        }
+      }
+    }
+    ctx.restore();
+    return false;
   }
 
   releasePointer(pointerId) {
@@ -276,7 +326,7 @@ class PuzzleBoard {
   }
 
   cancelAll() {
-    for (const id of this.drags.keys()) this.releasePointer(id);
+    for (const id of this.drags.keys()) this.cancelDrag(id);
     for (const id of this.panPointers.keys()) this.releasePointer(id);
   }
 
@@ -422,16 +472,29 @@ class PuzzleBoard {
     ctx.scale(this.canvas.width / this.width, this.canvas.height / this.height);
     if (this.groups.length === 1 && !this.groups[0].animation) {
       const { photo } = this.puzzle;
-      const scale = Math.min(this.width * 0.92 / photo.width, this.height * 0.83 / photo.height);
+      const scale = Math.min(this.width / photo.width, this.height / photo.height);
       const width = photo.width * scale;
       const height = photo.height * scale;
-      ctx.drawImage(photo, (this.width - width) / 2, (this.height - height) * 0.64, width, height);
+      ctx.drawImage(photo, (this.width - width) / 2, (this.height - height) / 2, width, height);
       return;
     }
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.scale, camera.scale);
     for (const group of this.groups) {
       if (group.held) continue;
+      if (group.returning) {
+        const { x, y, started } = group.returning;
+        const progress = clamp((now - started) / 190, 0, 1);
+        const eased = 1 - (1 - progress) ** 3;
+        this.drawGroup(group, group.x + (x - group.x) * eased, group.y + (y - group.y) * eased);
+        if (progress < 1) this.invalidate();
+        else {
+          group.x = x;
+          group.y = y;
+          group.returning = undefined;
+        }
+        continue;
+      }
       if (group.animation) {
         const { parts, start } = group.animation;
         const time = clamp((now - start) / SNAP_DURATION, 0, 1);

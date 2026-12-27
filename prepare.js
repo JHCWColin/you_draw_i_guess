@@ -1,4 +1,5 @@
 'use strict';
+window.game.setAmbientMode(true);
 const $ = selector => document.querySelector(selector);
 const menu = $('select');
 const canvas = $('#photo');

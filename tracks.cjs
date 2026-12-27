@@ -5,6 +5,17 @@ const { readFileSync, writeFileSync, renameSync } = require('node:fs');
 const id3 = require('node-id3');
 const fixedOrder = require('./fixed-order.cjs');
 
+const translations = new Map([
+  ['きゅうくらりん', '晕乎乎'],
+  ['幽霊東京', '幽灵东京'],
+  ['ねぇねぇねぇ。', '呐，呐，呐。'],
+  ['あの夏が飽和する', '那个夏天过于饱和'],
+  ['バケモノの唄', '怪物之歌'],
+  ['雑魚', '杂鱼'],
+  ['花腐誕生', '花腐病的诞生'],
+]);
+const translateTitle = title => translations.get(title) || '';
+
 // Read just the ID3v2 tag of the current song, not the entire playlist.
 async function readTags(file) {
   const handle = await open(file, 'r');
@@ -84,8 +95,9 @@ module.exports = function musicLibrary(folder, progressPath, random = Math.rando
       files.set(url, file);
       const stem = path.parse(file).name;
       const split = stem.match(/^(.+?)\s+-\s+(.+)$/);
+      const title = split ? split[2].trim() : stem;
       return { url, number: fixed ? fixed.indexOf(name) + 1 : undefined,
-        title: split ? split[2].trim() : stem, artist: split ? split[1].trim() : '' };
+        title, translation: translateTitle(title), artist: split ? split[1].trim() : '' };
     });
     return { tracks, round: completed + 1 };
   }
@@ -119,7 +131,8 @@ module.exports = function musicLibrary(folder, progressPath, random = Math.rando
     if (!file) return {};
     const tags = await readTags(file).catch(() => ({}));
     return {
-      title: clean(tags.title), artist: clean(tags.artist), album: clean(tags.album),
+      title: clean(tags.title), translation: translateTitle(clean(tags.title)),
+      artist: clean(tags.artist), album: clean(tags.album),
       composer: clean(tags.composer), lyricist: clean(tags.textWriter),
       cover: coverURL(tags.image?.imageBuffer),
     };

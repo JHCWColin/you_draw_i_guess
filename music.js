@@ -100,7 +100,8 @@ function createMusicPlayer() {
       const track = current;
       window.game.musicDetails(track.url).then(tags => {
         if (current !== track) return;
-        current = { ...tags, title: tags.title || track.title, artist: tags.artist || track.artist };
+        current = { ...tags, title: tags.title || track.title,
+          translation: tags.translation || track.translation, artist: tags.artist || track.artist };
         if (stage.dataset.state === 'result') reveal();
       }).catch(() => {}); // The filename is enough for a playable round.
       listen();
@@ -122,7 +123,7 @@ function createMusicPlayer() {
   window.addEventListener('resize', fitResult);
 
   function reveal() {
-    title.textContent = current.title;
+    title.textContent = current.translation ? `${current.title}（${current.translation}）` : current.title;
     if (current.cover) {
       cover.src = current.cover;
       sleeve.hidden = false;

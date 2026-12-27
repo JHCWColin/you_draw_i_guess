@@ -19,9 +19,9 @@ function validClue({region: r, reveal: frame}) {
 // The saved portrait bounds constrain the clue only. Preview and gameplay
 // both zoom out to the entire original photo, including group shots.
 const CLUE_SCALE = 1.6;
-function expandClue(region, frame) {
-  const w = Math.min(frame.w, region.w * CLUE_SCALE);
-  const h = Math.min(frame.h, region.h * CLUE_SCALE);
+function expandClue(region, frame, scale = CLUE_SCALE) {
+  const w = Math.min(frame.w, region.w * scale);
+  const h = Math.min(frame.h, region.h * scale);
   const x = Math.max(frame.x, Math.min(region.x - (w - region.w) / 2, frame.x + frame.w - w));
   const y = Math.max(frame.y, Math.min(region.y - (h - region.h) / 2, frame.y + frame.h - h));
   return {...region, x, y, w, h};
@@ -88,7 +88,9 @@ module.exports = function photoLibrary(folder) {
         if (entry.stamp !== stamp || !validClue(entry) || !answer || used.has(key) ||
             !subjects(name).includes(person)) continue;
         used.add(key);
-        results.push({ name, stamp, url, order, answer, region: expandClue(region, reveal),
+        const difficulty = entry.difficulty === '进阶' ? '进阶' : '简单';
+        const clueScale = difficulty === '进阶' ? .62 : CLUE_SCALE;
+        results.push({ name, stamp, url, order, answer, difficulty, region: expandClue(region, reveal, clueScale),
           reveal: { x: 0, y: 0, w: 1, h: 1 },
           rotate: rotate === 180 ? 180 : 0, brightness: brightness > 1 && brightness <= 2 ? Number(brightness) : 1 });
         continue;

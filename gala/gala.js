@@ -1,4 +1,5 @@
 'use strict';
+window.game.setAmbientMode(false);
 
 const programs = {
   2: { title: '踩雷', type: '相声', performers: '刘昱灿、陈元希', blackout: true, back: true },
@@ -329,6 +330,10 @@ window.addEventListener('keydown', event => {
     if (Object.hasOwn(films, filmKey) && event.code !== 'NumpadSubtract') {
       event.preventDefault();
       playFilm(filmKey);
+    } else if (key === '9') {
+      event.preventDefault();
+      stage.dataset.state = 'leaving';
+      backgroundMusic.fadeOut(() => location.replace('diagnostics.html'));
     } else if (key === '1') {
       stage.dataset.state = 'leaving';
       backgroundMusic.fadeOut(() => location.replace('index.html'));

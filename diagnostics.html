@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; object-src 'none'; base-uri 'none'">
+  <title>元旦联欢 · 演出前自检</title>
+  <link rel="stylesheet" href="diagnostics.css">
+  <script defer src="diagnostics.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark" aria-hidden="true">元</div>
+    <div class="brand-copy">
+      <strong>元旦联欢</strong>
+      <span>Start Kiosk.cmd 工作区版</span>
+    </div>
+    <span class="mode-pill"><i></i>启动自检</span>
+  </header>
+
+  <main>
+    <section class="welcome">
+      <div>
+        <p class="eyebrow">演出开始前</p>
+        <h1>现场自检</h1>
+        <p class="intro">连接蓝牙键盘，按下面的键位卡确认按键响应，再核对素材与题单状态。</p>
+      </div>
+      <div class="actions">
+        <button id="refresh" class="secondary" type="button">重新检查</button>
+        <button id="enter" class="primary" type="button">进入晚会主屏</button>
+      </div>
+    </section>
+
+    <div class="columns">
+      <section class="panel keyboard-panel" aria-labelledby="keyboard-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="keyboard-title">蓝牙键盘自检</h2>
+            <p>请按几颗实际使用的键。页面只记录按键类别，不保存输入内容。</p>
+          </div>
+          <span id="keyboard-status" class="live-pill">等待按键</span>
+        </div>
+        <div class="key-set" aria-label="数字键">
+          <span class="key-chip" data-key="1">1</span>
+          <span class="key-chip" data-key="2">2</span>
+          <span class="key-chip" data-key="3">3</span>
+          <span class="key-chip" data-key="4">4</span>
+          <span class="key-chip" data-key="5">5</span>
+          <span class="key-chip" data-key="6">6</span>
+          <span class="key-chip" data-key="7">7</span>
+          <span class="key-chip" data-key="8">8</span>
+          <span class="key-chip" data-key="9">9</span>
+          <span class="key-chip" data-key="0">0</span>
+        </div>
+        <div class="key-set key-set-short" aria-label="常用特殊键">
+          <span class="key-chip key-wide" data-key="minus">减号 -</span>
+          <span class="key-chip key-wide" data-key="space">空格</span>
+          <span class="key-chip key-wide" data-key="enter">Enter</span>
+          <span class="key-chip key-wide" data-key="letter">A-Z 字母</span>
+          <span class="key-chip key-wide" data-key="p">P</span>
+          <span class="key-chip key-wide" data-key="ctrl-enter">Ctrl + Enter</span>
+        </div>
+        <div class="key-hint">
+          <span class="dot"></span>
+          <p>按键亮起表示系统已收到。Ctrl + Shift + Q 会退出程序，本页不执行退出测试。</p>
+        </div>
+
+        <h3>常用操作</h3>
+        <dl class="shortcut-list">
+          <div><dt>主屏</dt><dd>0、- 播放影片，1 进游戏大厅，2-8 进入节目</dd></div>
+          <div><dt>游戏大厅</dt><dd>1-5 选择游戏</dd></div>
+          <div><dt>猜词与猜歌</dt><dd>空格开始或下一轮，9 暂停，Enter 判无人答对</dd></div>
+          <div><dt>照片竞猜</dt><dd>0 跳过，P 打开照片预览</dd></div>
+          <div><dt>双队拼图</dt><dd>空格开始，拖动拼片，顶部显示红蓝比分</dd></div>
+          <div><dt>返回 / 退出</dt><dd>Ctrl + Enter 返回上一层，Ctrl + Shift + Q 退出</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel software-panel" aria-labelledby="software-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="software-title">软件与素材</h2>
+            <p>题面和答案内容在本页隐藏。</p>
+          </div>
+          <span id="checked-at" class="checked-at"></span>
+        </div>
+        <div id="checks" class="check-grid" role="status" aria-live="polite">
+          <div class="loading">正在读取工作区状态…</div>
+        </div>
+        <div class="sequence-box">
+          <span class="sequence-icon" aria-hidden="true">01</span>
+          <div>
+            <strong>节目顺序</strong>
+            <p id="sequence-status">正在核对节目与视频</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="privacy-note">照片屏蔽名单只显示读取状态与记录数，名单姓名、游戏谜面和答案不会出现在自检页。</footer>
+  </main>
+</body>
+</html>

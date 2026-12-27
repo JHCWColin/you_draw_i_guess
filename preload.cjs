@@ -9,4 +9,6 @@ contextBridge.exposeInMainWorld('game', {
   questions: game => ipcRenderer.invoke('questions:list', game),
   photos: () => ipcRenderer.invoke('photos:list'),
   saveClips: selection => ipcRenderer.invoke('photos:save', selection),
+  diagnostics: () => ipcRenderer.invoke('diagnostics:status'),
+  setAmbientMode: enabled => ipcRenderer.send('ambient:mode', enabled === true),
 });

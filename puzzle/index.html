@@ -14,21 +14,40 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <h1>双人拼图</h1>
+      <h1>红蓝拼图赛</h1>
       <span id="puzzle-size"></span>
     </div>
+    <section class="scoreboard" aria-label="红蓝两队拼图进度">
+      <div class="team-score red-score" aria-label="红队已拼合片数">
+        <span>红队</span>
+        <strong id="red-score">0</strong>
+        <small>片</small>
+      </div>
+      <div class="tug-display">
+        <div id="tug-bar" class="tug-bar" role="meter" aria-label="两队拼图进度对比"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" aria-valuetext="双方进度相同">
+          <span class="tug-marker"></span>
+        </div>
+        <p id="tug-status" aria-live="polite">双方进度相同</p>
+      </div>
+      <div class="team-score blue-score" aria-label="蓝队已拼合片数">
+        <span>蓝队</span>
+        <strong id="blue-score">0</strong>
+        <small>片</small>
+      </div>
+    </section>
     <div class="race-controls">
       <button id="start" class="primary" type="button" disabled>加载图片中…</button>
       <button id="reset" type="button" disabled>重置</button>
+      <span class="exit"><kbd>Ctrl + Enter</kbd> 返回首页</span>
     </div>
-    <span class="exit"><kbd>Ctrl + Enter</kbd> 返回首页</span>
   </header>
 
   <main class="arena" aria-label="双人拼图区">
     <section class="player left" aria-labelledby="left-name">
       <header class="player-bar">
         <div class="player-identity">
-          <h2 id="left-name">左方</h2>
+          <h2 id="left-name">红队</h2>
           <span class="player-status" aria-live="polite">等待开始</span>
         </div>
         <div class="player-stats">
@@ -37,7 +56,7 @@
         </div>
       </header>
       <div class="surface">
-        <canvas class="board-canvas" aria-label="左方拼图桌。拖动相邻拼片靠近并松手。"></canvas>
+        <canvas class="board-canvas" aria-label="红队拼图桌。拖动相邻拼片靠近并松手。每个位置最多叠放四片，超过后会弹回。"></canvas>
         <canvas class="celebration" aria-hidden="true" hidden></canvas>
         <div class="player-result" hidden></div>
         <div class="countdown" hidden></div>
@@ -47,7 +66,7 @@
     <section class="player right" aria-labelledby="right-name">
       <header class="player-bar">
         <div class="player-identity">
-          <h2 id="right-name">右方</h2>
+          <h2 id="right-name">蓝队</h2>
           <span class="player-status" aria-live="polite">等待开始</span>
         </div>
         <div class="player-stats">
@@ -56,7 +75,7 @@
         </div>
       </header>
       <div class="surface">
-        <canvas class="board-canvas" aria-label="右方拼图桌。拖动相邻拼片靠近并松手。"></canvas>
+        <canvas class="board-canvas" aria-label="蓝队拼图桌。拖动相邻拼片靠近并松手。每个位置最多叠放四片，超过后会弹回。"></canvas>
         <canvas class="celebration" aria-hidden="true" hidden></canvas>
         <div class="player-result" hidden></div>
         <div class="countdown" hidden></div>
@@ -71,7 +90,7 @@
     </section>
   </main>
 
-  <footer class="controls-hint">靠近相邻拼片后松手即可拼合 <span>·</span> 单指拖空白处平移 <span>·</span> 双指捏合缩放</footer>
+  <footer class="controls-hint">拼合相邻拼片即可得分，重叠最多四片 <span>·</span> 单指拖空白处平移 <span>·</span> 双指捏合缩放</footer>
   <div id="load-error" role="alert" hidden>无法加载拼图图片，请检查 puzzle/assets 文件夹，按 Ctrl + Enter 返回首页后重试。</div>
 </body>
 </html>

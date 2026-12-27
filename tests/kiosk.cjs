@@ -162,7 +162,13 @@ async function test() {
   await sleep(350);
   await snap('gala-4-3');
   win.setSize(1280, 720);
+  const diagnosticsLoaded = new Promise(resolve => web.once('did-finish-load', resolve));
   await key('9');
+  await diagnosticsLoaded;
+  assert.ok(await run("location.pathname.endsWith('/diagnostics.html')"));
+  const galaLoaded = new Promise(resolve => web.once('did-finish-load', resolve));
+  await click('enter');
+  await galaLoaded;
   await state('gala');
   await run('clearTimeout(timer); tick(newYear - 90061000); clearTimeout(timer)');
   assert.equal(await run('clock.textContent.trim()'), '01天01时01分01秒');

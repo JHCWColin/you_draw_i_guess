@@ -1,9 +1,11 @@
-const { app, BrowserWindow, Menu, ipcMain, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, powerSaveBlocker, screen } = require('electron');
 const path = require('node:path');
 const listImages = require('./puzzle/images.cjs');
 const musicLibrary = require('./tracks.cjs');
 
 let kioskWindow;
+let ambientWindow;
+let ambientEnabled = false;
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -25,9 +27,40 @@ if (!app.requestSingleInstanceLock()) {
       ? portableMedia : path.join(root, 'programs');
     ipcMain.handle('program:media', require('./programs.cjs')(media));
     const questionFile = path.join(path.dirname(media), '题库.json');
-    ipcMain.handle('questions:list', require('./questions.cjs')(questionFile));
+    const questionList = require('./questions.cjs')(questionFile);
+    ipcMain.handle('questions:list', questionList);
     ipcMain.handle('photos:list', photos.list);
     ipcMain.handle('photos:save', (_, selection) => photos.save(selection));
+    const ambient = require('./ambient.cjs')(
+      path.join(root, 'ambient'),
+      path.join(app.getPath('userData'), 'ambient-progress.json'),
+    );
+    ipcMain.handle('ambient:playlist', ambient.playlist);
+    ipcMain.handle('ambient:advance', ambient.advance);
+    ipcMain.on('ambient:save', (_, index, positionSeconds) => ambient.savePlayback(index, positionSeconds));
+    ipcMain.on('ambient:mode', (_, enabled) => {
+      ambientEnabled = enabled === true;
+      if (ambientWindow && !ambientWindow.isDestroyed() && ambientWindow.webContents.isLoadingMainFrame() === false) {
+        ambientWindow.webContents.send('ambient:mode', ambientEnabled);
+      }
+    });
+    ipcMain.handle('diagnostics:status', require('./diagnostics.cjs')({
+      root,
+      rosterPath: path.join(__dirname, 'roster.js'),
+      questionList,
+      photos,
+      gameMusic: music,
+      puzzleImages: listImages,
+      programMedia: require('./programs.cjs')(media),
+      ambient,
+      musicProgressPath: path.join(app.getPath('userData'), 'music-progress-2027.json'),
+      runtimeMode: app.isPackaged ? '打包程序' : '工作区启动',
+      displayInfo: () => ({
+        width: screen.getPrimaryDisplay().size.width,
+        height: screen.getPrimaryDisplay().size.height,
+        kiosk: kioskWindow?.isKiosk() ?? false,
+      }),
+    }));
 
     kioskWindow = new BrowserWindow({
       kiosk: true,
@@ -51,9 +84,30 @@ if (!app.requestSingleInstanceLock()) {
       }
     });
 
+    ambientWindow = new BrowserWindow({
+      width: 1,
+      height: 1,
+      show: false,
+      focusable: false,
+      skipTaskbar: true,
+      webPreferences: {
+        preload: path.join(__dirname, 'ambient-preload.cjs'),
+        autoplayPolicy: 'no-user-gesture-required',
+        backgroundThrottling: false,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        devTools: false,
+      },
+    });
+    ambientWindow.webContents.once('did-finish-load', () => {
+      ambientWindow.webContents.send('ambient:mode', ambientEnabled);
+    });
+    ambientWindow.loadFile(path.join(__dirname, 'ambient.html'));
+
     kioskWindow.once('ready-to-show', () => kioskWindow.show());
     powerSaveBlocker.start('prevent-display-sleep');
-    kioskWindow.loadFile('gala.html');
+    kioskWindow.loadFile(path.join(__dirname, 'diagnostics.html'));
   });
 
   app.on('window-all-closed', () => app.quit());

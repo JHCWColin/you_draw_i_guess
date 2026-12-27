@@ -5,7 +5,12 @@ const reel = roulette.querySelector('.reel');
 const reelWindow = roulette.querySelector('.reel-window');
 const drawTitle = roulette.querySelector('h2');
 const puzzleSize = document.querySelector('#puzzle-size');
+const tugBar = document.querySelector('#tug-bar');
+const tugMarker = tugBar.querySelector('.tug-marker');
+const tugStatus = document.querySelector('#tug-status');
+const teamScores = [document.querySelector('#red-score'), document.querySelector('#blue-score')];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+window.game.setAmbientMode(true);
 const topicNames = {
   '151288374_p0_master1200.jpg': '星野',
   'mountains.jpg': '群山',
@@ -17,8 +22,8 @@ function puzzleGrid(ratio) {
   for (let columns = 2; columns <= 10; columns++) {
     for (let rows = 2; rows <= 10; rows++) {
       const count = columns * rows;
-      if (count < 24 || count > 36) continue;
-      const score = Math.abs(Math.log(columns / rows / ratio)) + Math.abs(count - 32) * 0.018;
+      if (count < 20 || count > 25) continue;
+      const score = Math.abs(Math.log(columns / rows / ratio)) + Math.abs(count - 22) * 0.022;
       if (score >= bestScore) continue;
       best = { columns, rows };
       bestScore = score;
@@ -101,6 +106,22 @@ function setProgress(player, count) {
   player.count.textContent = count;
   player.total.textContent = ` / ${total}`;
   player.progress.setAttribute('aria-label', `已拼合 ${count} 次，共 ${total} 次`);
+  updateTugOfWar(total);
+}
+
+function updateTugOfWar(total = currentPuzzle.columns * currentPuzzle.rows - 1) {
+  const red = Number(players[0].count.textContent);
+  const blue = Number(players[1].count.textContent);
+  const position = Math.max(5, Math.min(95, 50 + (blue - red) / total * 45));
+  const difference = Math.abs(red - blue);
+  tugMarker.style.left = `${position}%`;
+  tugBar.setAttribute('aria-valuenow', String(Math.round(position)));
+  tugStatus.textContent = difference
+    ? `${red > blue ? '红队' : '蓝队'}领先 ${difference} 片`
+    : '双方进度相同';
+  tugBar.setAttribute('aria-valuetext', `红队 ${red} 片，蓝队 ${blue} 片，${tugStatus.textContent}`);
+  teamScores[0].textContent = String(red);
+  teamScores[1].textContent = String(blue);
 }
 
 function onJoined(player, groups, timestamp) {
@@ -174,6 +195,7 @@ function resetRound(puzzle = currentPuzzle) {
   startButton.textContent = '开始比赛';
   const seed = Math.floor(Math.random() * 4294967296);
   for (const player of players) {
+    clearTimeout(player.rejectTimer);
     player.board.reset(puzzle, seed);
     player.celebration.stop();
     player.finish = null;
@@ -182,6 +204,7 @@ function resetRound(puzzle = currentPuzzle) {
     player.result.hidden = true;
     player.status.textContent = '等待开始';
     setProgress(player, 0);
+    player.rejectTimer = undefined;
     displayTime(player, 0);
   }
 }
@@ -265,6 +288,13 @@ loadPool().then((loaded) => {
       player.element,
       () => phase === 'playing' && player.finish === null,
       (groups, timestamp) => onJoined(player, groups, timestamp),
+      () => {
+        player.status.textContent = '重叠超限，拼片已弹回';
+        clearTimeout(player.rejectTimer);
+        player.rejectTimer = setTimeout(() => {
+          if (phase === 'playing' && player.finish === null) player.status.textContent = '拼图中';
+        }, 1600);
+      },
     );
   }
   resetRound(nextPuzzle());

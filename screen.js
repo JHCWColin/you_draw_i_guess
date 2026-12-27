@@ -8,6 +8,7 @@ const acting = location.hash === '#acting';
 const music = location.hash === '#music' ? createMusicPlayer() : null;
 const photos = location.hash === '#photo' ? createPhotoGame() : null;
 const playState = photos ? 'photo' : music ? 'music' : acting ? 'acting' : 'drawing';
+window.game.setAmbientMode(!music);
 const clock = photos ? $('#photo-time') : playState === 'drawing' ? $('#clock') : $('#stage-time');
 stage.dataset.mode = playState;
 if (photos) {

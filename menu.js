@@ -1,6 +1,7 @@
 'use strict';
 
 const games = ['guess.html', 'guess.html#acting', 'puzzle/index.html', 'guess.html#music', 'guess.html#photo'];
+window.game.setAmbientMode(true);
 window.addEventListener('keydown', event => {
   if (event.ctrlKey && event.key === 'Enter' && !event.altKey && !event.metaKey) {
     event.preventDefault();

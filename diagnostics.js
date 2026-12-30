@@ -4,6 +4,15 @@ const keyStatus = document.querySelector('#keyboard-status');
 const checkList = document.querySelector('#checks');
 const checkedAt = document.querySelector('#checked-at');
 const sequenceStatus = document.querySelector('#sequence-status');
+const blockedNames = document.querySelector('#blocked-names');
+const missingNames = document.querySelector('#missing-names');
+const mediaResults = document.querySelector('#media-results');
+const progressSummary = document.querySelector('#progress-summary');
+const resetStatus = document.querySelector('#reset-status');
+const resetButton = document.querySelector('#reset-progress');
+const gameNames = {
+  drawing: '你画我猜', acting: '你演我猜', puzzle: '双人拼图', music: '听歌识曲', photo: '猜猜背',
+};
 
 const labels = {
   '1': '数字键 1', '2': '数字键 2', '3': '数字键 3', '4': '数字键 4', '5': '数字键 5',
@@ -59,6 +68,18 @@ function seconds(value) {
   return `${String(Math.floor(time / 60)).padStart(2, '0')}:${String(time % 60).padStart(2, '0')}`;
 }
 
+function describeProgress(data) {
+  const saved = data.gameProgress?.saved ?? [];
+  const parts = ['drawing', 'acting', 'puzzle', 'music', 'photo']
+    .filter(mode => saved.includes(mode)).map(mode => gameNames[mode]);
+  if (data.musicGame?.progress?.present && !saved.includes('music')) parts.push('听歌识曲歌单游标');
+  const invalid = data.gameProgress?.invalid?.length ?? 0;
+  if (!parts.length && !invalid) return '当前没有本机游戏记录，所有游戏都从头开始。';
+  let text = `已保存：${parts.join('、') || '无'}`;
+  if (invalid) text += `；另有 ${invalid} 个记录文件格式需检查`;
+  return text + '。';
+}
+
 function render(data) {
   const drawing = data.questions.drawing;
   const acting = data.questions.acting;
@@ -93,8 +114,13 @@ function render(data) {
   ];
   checkList.replaceChildren(...checkRows.map(([title, detail, ready]) => statusCard(title, detail, ready ? 'ok' : 'error')));
   const readyMedia = data.programs.media.filter(item => item.ready).length;
-  sequenceStatus.textContent = `${data.programs.sequence}。节目视频 ${readyMedia} / ${data.programs.mediaExpected} 项可读，节目 2 与 6 使用报幕页。`;
+  sequenceStatus.textContent = `${data.programs.sequence}。节目媒体 ${readyMedia} / ${data.programs.mediaExpected} 项可读；2 号含相声音频条，3 号使用报幕页，6 号播放视频。`;
   checkedAt.textContent = `刚刚检查 ${data.checkedAt}`;
+  blockedNames.textContent = data.photos.consentList.names.length
+    ? data.photos.consentList.names.join('、') : '没有记录';
+  missingNames.textContent = data.photos.missingNames.length
+    ? data.photos.missingNames.join('、') : '没有发现缺少照片的名单';
+  progressSummary.textContent = describeProgress(data);
 }
 
 async function refresh() {
@@ -105,13 +131,73 @@ async function refresh() {
   } catch {
     checkList.replaceChildren(statusCard('诊断服务', '读取失败。请检查程序文件后重新启动。', 'error'));
     sequenceStatus.textContent = '节目列表读取失败';
+    progressSummary.textContent = '读取游戏存档失败。';
   }
 }
+
+let resetTimer;
+let resetting = false;
+function disarmReset() {
+  clearTimeout(resetTimer);
+  resetButton.dataset.armed = 'false';
+  resetButton.textContent = '重置本机答题记录';
+}
+
+resetButton.addEventListener('click', async () => {
+  if (resetting) return;
+  if (resetButton.dataset.armed !== 'true') {
+    resetButton.dataset.armed = 'true';
+    resetButton.textContent = '再次点击确认重置';
+    clearTimeout(resetTimer);
+    resetTimer = setTimeout(disarmReset, 4000);
+    return;
+  }
+  disarmReset();
+  resetting = true;
+  resetButton.disabled = true;
+  try {
+    const result = await window.game.resetProgress();
+    if (!result?.ok) throw new Error('reset failed');
+    try {
+      sessionStorage.removeItem('photo-next-v1');
+      sessionStorage.removeItem('puzzle-next-v1');
+    } catch { /* Session storage unavailable. */ }
+    resetStatus.hidden = false;
+    resetStatus.dataset.state = 'ok';
+    resetStatus.textContent = '已重置本机答题记录，下次进入各游戏将从第 1 轮重新开始。';
+    await refresh();
+  } catch {
+    resetStatus.hidden = false;
+    resetStatus.dataset.state = 'error';
+    resetStatus.textContent = '重置失败，请检查存档文件夹是否可写后重试。';
+  } finally {
+    resetting = false;
+    resetButton.disabled = false;
+  }
+});
 
 document.querySelector('#refresh').addEventListener('click', refresh);
 document.querySelector('#enter').addEventListener('click', () => {
   window.game.setAmbientMode(false);
   location.replace('gala.html');
+});
+document.querySelector('#quit').addEventListener('click', () => window.game.quit());
+document.querySelector('#media-test').addEventListener('click', async event => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  mediaResults.hidden = false;
+  mediaResults.textContent = '正在逐项读取音频与视频编码信息…';
+  try {
+    const rows = await window.game.mediaSelfTest();
+    const failed = rows.filter(row => !row.ok);
+    mediaResults.textContent = rows.length
+      ? `已检查 ${rows.length} 项，${failed.length ? `失败 ${failed.length} 项：${failed.map(row => `${row.key}（${row.error}）`).join('、')}` : '全部通过，可正常读取媒体元数据。'}`
+      : '没有找到可检查的音频或视频文件。';
+  } catch {
+    mediaResults.textContent = '音视频自检服务读取失败。';
+  } finally {
+    button.disabled = false;
+  }
 });
 window.game.setAmbientMode(false);
 refresh();

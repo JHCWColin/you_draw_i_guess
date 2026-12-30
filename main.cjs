@@ -10,10 +10,11 @@ let ambientEnabled = false;
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => kioskWindow?.focus());
   app.whenReady().then(() => {
     require('./setup-roster.cjs')();
     Menu.setApplicationMenu(null);
+    const gameProgressFolder = path.join(app.getPath('userData'), 'game-progress');
+    const gameProgress = require('./game-progress.cjs')(ipcMain, gameProgressFolder);
     ipcMain.handle('puzzle:images', listImages);
     const root = app.isPackaged ? path.dirname(process.execPath) : __dirname;
     const photos = require('./photos.cjs')(path.join(root, 'photos'));
@@ -53,6 +54,7 @@ if (!app.requestSingleInstanceLock()) {
       puzzleImages: listImages,
       programMedia: require('./programs.cjs')(media),
       ambient,
+      gameProgressFolder,
       musicProgressPath: path.join(app.getPath('userData'), 'music-progress-2027.json'),
       runtimeMode: app.isPackaged ? '打包程序' : '工作区启动',
       displayInfo: () => ({
@@ -61,6 +63,58 @@ if (!app.requestSingleInstanceLock()) {
         kiosk: kioskWindow?.isKiosk() ?? false,
       }),
     }));
+    ipcMain.handle('diagnostics:reset-progress', () => {
+      const games = gameProgress.reset();
+      const musicCursor = music.reset();
+      return { ok: games && musicCursor };
+    });
+    ipcMain.handle('diagnostics:media-test', async () => {
+      const mediaItems = [];
+      const resolveProgram = require('./programs.cjs')(media);
+      for (const key of ['0', '0-ding', '-', '2', '4', '6', '7', '8-伴奏', '8-原唱']) {
+        const url = await resolveProgram(null, key).catch(() => null);
+        if (url) mediaItems.push({ type: key === '2' ? 'audio' : 'video', key, url });
+      }
+      const tracks = (await music.list().catch(() => ({ tracks: [] }))).tracks ?? [];
+      mediaItems.push(...tracks.map(track => ({ type: 'audio', key: track.title || track.number, url: track.url })));
+      const playlist = await ambient.playlist().catch(() => ({ urls: [] }));
+      mediaItems.push(...(playlist.urls ?? []).map((url, index) => ({ type: 'audio', key: `背景音乐 ${index + 1}`, url })));
+      const tester = new BrowserWindow({ show: false, width: 1, height: 1,
+        webPreferences: { contextIsolation: true, sandbox: true } });
+      await tester.loadFile(path.join(__dirname, 'media-probe.html'));
+      const results = [];
+      try {
+        for (const item of mediaItems) {
+          const result = await tester.webContents.executeJavaScript(`(async () => {
+            const media = document.createElement(${JSON.stringify(item.type === 'video' ? 'video' : 'audio')});
+            media.muted = true;
+            media.preload = 'metadata';
+            document.body.append(media);
+            const outcome = await new Promise(resolve => {
+              const timer = setTimeout(() => resolve({ ok: false, error: '读取超时' }), 10000);
+              media.addEventListener('loadedmetadata', () => {
+                clearTimeout(timer);
+                resolve({ ok: media.readyState >= 1, duration: media.duration,
+                  width: media.videoWidth || 0, height: media.videoHeight || 0 });
+              }, { once: true });
+              media.addEventListener('error', () => {
+                clearTimeout(timer);
+                resolve({ ok: false, error: media.error?.message || '媒体解码失败' });
+              }, { once: true });
+              media.src = ${JSON.stringify(item.url)};
+              media.load();
+            });
+            media.remove();
+            return outcome;
+          })()`, true).catch(error => ({ ok: false, error: error.message }));
+          results.push({ ...item, ...result });
+        }
+      } finally {
+        tester.destroy();
+      }
+      return results;
+    });
+    ipcMain.handle('app:quit', () => app.quit());
 
     kioskWindow = new BrowserWindow({
       kiosk: true,

@@ -286,9 +286,33 @@ const board = (() => {
     target.getContext('2d').drawImage(paper, 0, 0);
   }
 
+  function snapshot() {
+    const strokes = [...history, ...redo];
+    const ids = new Map(strokes.map((stroke, index) => [stroke, index]));
+    return { strokes, undoCount: history.length, colorIndex, erasing, brushWidth, eraserWidth,
+      folded: toolbar.classList.contains('folded'),
+      segments: segments.map(({ stroke, from, to }) => stroke.clear
+        ? [ids.get(stroke)] : [ids.get(stroke), from.x, from.y, to.x, to.y]) };
+  }
+
+  function restore(saved) {
+    if (!saved) return;
+    const { strokes, undoCount } = saved;
+    history.splice(0, history.length, ...strokes.slice(0, undoCount));
+    redo.splice(0, redo.length, ...strokes.slice(undoCount));
+    segments = saved.segments.map(([id, x, y, toX, toY]) => ({
+      stroke: strokes[id], from: { x, y }, to: { x: toX, y: toY },
+    }));
+    ({ colorIndex, brushWidth, eraserWidth } = saved);
+    setTool(saved.erasing);
+    fold(saved.folded);
+    replay();
+    updateHistory();
+  }
+
   window.addEventListener('blur', () => setEnabled(enabled));
   window.addEventListener('resize', resize);
   resize();
   reset();
-  return { setEnabled, reset, preview };
+  return { setEnabled, reset, preview, snapshot, restore };
 })();

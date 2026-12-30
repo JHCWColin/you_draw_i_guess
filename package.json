@@ -1,12 +1,12 @@
 {
   "name": "new-year-class-kiosk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "main": "main.cjs",
   "scripts": {
     "start": "electron .",
     "portable": "node portable.cjs",
-    "test": "node --test tests/music-progress.cjs tests/photo-deck.cjs && electron tests/kiosk.cjs",
+    "test": "node --test tests/music-progress.cjs tests/photo-deck.cjs tests/game-progress.cjs && electron tests/kiosk.cjs",
     "installer": "node portable.cjs --installer"
   },
   "devDependencies": {

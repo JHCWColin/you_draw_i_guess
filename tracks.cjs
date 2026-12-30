@@ -1,7 +1,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { open, readdir } = require('node:fs/promises');
-const { readFileSync, writeFileSync, renameSync } = require('node:fs');
+const { readFileSync, writeFileSync, renameSync, unlinkSync } = require('node:fs');
 const id3 = require('node-id3');
 const fixedOrder = require('./fixed-order.cjs');
 
@@ -137,5 +137,23 @@ module.exports = function musicLibrary(folder, progressPath, random = Math.rando
       cover: coverURL(tags.image?.imageBuffer),
     };
   }
-  return { list, details, finish };
+  // Forget the saved playlist cursor so the next entry starts from the first song again.
+  function reset() {
+    progress = undefined;
+    files.clear();
+    let ok = true;
+    for (const file of [progressPath, progressPath + '.tmp']) {
+      try {
+        unlinkSync(file);
+      } catch (error) {
+        if (error.code !== 'ENOENT') {
+          ok = false;
+          console.warn('无法重置听歌识曲进度', error.message);
+        }
+      }
+    }
+    return ok;
+  }
+
+  return { list, details, finish, reset };
 };

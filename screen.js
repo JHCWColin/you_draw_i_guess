@@ -46,6 +46,22 @@ let clockTimer;
 let elapsed = 0;
 let runningSince;
 let audioContext;
+let resultWinner = null;
+
+function saveGame() {
+  const state = stage.dataset.state;
+  if (!['select', 'intro', playState, 'pause', 'ended', 'result', 'missed',
+    'celebrating', 'revealing', 'photo-result'].includes(state)) return;
+  const finished = ['result', 'missed', 'celebrating', 'revealing', 'photo-result'].includes(state);
+  window.game.saveProgress(playState, {
+    version: 1, round, state: finished ? 'result' : state, artist,
+    elapsed: elapsed + (state === playState ? performance.now() - runningSince : 0),
+    winner: resultWinner,
+    question: questions ? currentQuestion() : undefined,
+    drawing: playState === 'drawing' && state !== 'select' ? board.snapshot() : undefined,
+    media: music?.snapshot() ?? photos?.snapshot(),
+  });
+}
 
 function clearInput() {
   clearTimeout(inputTimer);
@@ -70,16 +86,17 @@ function setRound(number, printedNumber = number) {
   }
 }
 
-async function beginRound() {
+async function beginRound(saved, advance = false) {
   setRound(round);
+  resultWinner = saved?.winner ?? null;
   if (photos) {
-    elapsed = 0;
-    photos.play();
+    elapsed = saved?.elapsed ?? 0;
+    await photos.play(saved, advance);
     return;
   }
   if (music) {
-    elapsed = 0;
-    music.playRound();
+    elapsed = saved?.elapsed ?? 0;
+    await music.playRound(saved);
     return;
   }
   if (!questions) {
@@ -92,22 +109,40 @@ async function beginRound() {
     }
     questions = deck.questions;
   }
+  if (saved?.question?.answer !== currentQuestion().answer ||
+      saved?.question?.type !== currentQuestion().type) saved = undefined;
   $('#category').textContent = currentQuestion().type;
   $('#recap-title').textContent = '';
-  enter('select');
   if (!acting) board.reset();
+  if (!saved || saved.state === 'select') {
+    elapsed = 0;
+    artist = undefined;
+    enter('select');
+    saveGame();
+    return;
+  }
+  showArtist(saved.artist);
+  if (!acting) board.restore(saved.drawing);
+  elapsed = saved.elapsed;
+  if (saved.state === 'intro') introduce(artist);
+  else restorePlayState(saved);
 }
 
 function currentQuestion() {
   return questions[(round - 1) % questions.length];
 }
 
-function introduce(name) {
+function showArtist(name) {
   artist = name;
   $('#artist').textContent = name;
   if (acting) $('#performer').textContent = name;
+}
+
+function introduce(name) {
+  showArtist(name);
   elapsed = 0;
   enter('intro');
+  saveGame();
   transitionTimer = setTimeout(() => {
     startPlaying();
     cue('start');
@@ -125,6 +160,20 @@ function startPlaying() {
   runningSince = performance.now();
   displayTime(elapsed);
   clockTimer = setInterval(() => displayTime(elapsed + performance.now() - runningSince), 100);
+  saveGame();
+}
+
+function restorePlayState(saved) {
+  if (saved.state === 'result') {
+    displayTime(elapsed);
+    showResult(saved.winner);
+  } else if (saved.state === 'pause' || saved.state === 'ended') {
+    enter(saved.state);
+    displayTime(elapsed);
+    saveGame();
+  } else {
+    startPlaying();
+  }
 }
 
 function stopClock() {
@@ -144,6 +193,7 @@ function showResult(winner) {
   enter('result');
   if (music) music.reveal();
   else fitAnswer();
+  saveGame();
 }
 
 function fitAnswer() {
@@ -163,6 +213,7 @@ window.addEventListener('resize', () => {
 
 function finishRound(winner) {
   if (stage.dataset.state === playState) stopClock();
+  resultWinner = winner;
   music?.finish(round);
   if (photos) {
     cue(winner ? 'win' : 'miss');
@@ -171,11 +222,13 @@ function finishRound(winner) {
   }
   if (!winner) {
     enter('missed');
+    saveGame();
     cue('miss');
     transitionTimer = setTimeout(() => showResult(null), MISSED_TIME);
     return;
   }
   enter('celebrating');
+  saveGame();
   $('#student-name').textContent = winner;
   startFireworks();
   cue('win');
@@ -221,16 +274,17 @@ window.addEventListener('keydown', event => {
   } else if (key === ' ') {
     if (['home', 'result', 'photo-result', 'music-error', 'no-photos', 'question-error'].includes(state)) {
       if (state === 'result' || state === 'photo-result') round++;
-      beginRound();
+      beginRound(undefined, state === 'result' || state === 'photo-result');
       if (!music) cue('select');
     }
   } else if (key === '0') {
-    if (['intro', playState, 'pause', 'ended'].includes(state)) beginRound();
+    if (['intro', playState, 'pause', 'ended'].includes(state)) beginRound(undefined, Boolean(photos));
   } else if (key === '9') {
     if (state === playState) {
       stopClock();
       music?.pause();
       enter('pause');
+      saveGame();
     } else if (state === 'pause') {
       if (music) music.resume();
       else startPlaying();
@@ -244,6 +298,17 @@ window.addEventListener('keydown', event => {
 
 window.addEventListener('blur', clearInput);
 window.addEventListener('contextmenu', event => event.preventDefault());
+window.addEventListener('beforeunload', saveGame);
+window.setInterval(() => {
+  if (stage.dataset.state === playState) saveGame();
+}, 5000);
+
+window.game.readProgress(playState).then(savedGame => {
+  if (savedGame?.version !== 1 || !Number.isSafeInteger(savedGame.round) || savedGame.round < 1 ||
+      stage.dataset.state !== 'home') return;
+  round = savedGame.round;
+  beginRound(savedGame);
+});
 
 // Short, locally synthesized UI sounds. The game also works without audio output.
 function cue(kind) {

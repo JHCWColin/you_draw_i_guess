@@ -52,6 +52,10 @@ async function test() {
   const deck = await library.list();
   if (!deck.fixed || !deck.files.length) throw Error('Requires a fixed photo deck');
   ipcMain.handle('photos:list', library.list);
+  const fs = require('node:fs');
+  const progress = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'photo-reveal-'));
+  require(path.join(root, 'game-progress.cjs'))(ipcMain, progress);
+  app.on('will-quit', () => fs.rmSync(progress, { recursive: true, force: true }));
   const win = new BrowserWindow({show:false, width:1280, height:720, webPreferences:{
     preload:path.join(root,'preload.cjs'), offscreen:true, backgroundThrottling:false, partition:'photo-test',
   }});

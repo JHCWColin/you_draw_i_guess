@@ -27,7 +27,9 @@
       </div>
       <div class="actions">
         <button id="refresh" class="secondary" type="button">重新检查</button>
+        <button id="media-test" class="secondary" type="button">音视频自检</button>
         <button id="enter" class="primary" type="button">进入晚会主屏</button>
+        <button id="quit" class="danger" type="button">退出软件</button>
       </div>
     </section>
 
@@ -96,8 +98,29 @@
         </div>
       </section>
     </div>
+    <section class="panel reset-panel" aria-labelledby="reset-title">
+      <div class="panel-heading">
+        <div>
+          <h2 id="reset-title">本机答题记录</h2>
+          <p id="progress-summary">正在读取游戏存档…</p>
+        </div>
+        <button id="reset-progress" class="danger" type="button">重置本机答题记录</button>
+      </div>
+      <p class="reset-hint">重置后，你画我猜、你演我猜、双人拼图、听歌识曲和猜猜背的轮次、拼图队列与歌单游标都会回到起点，下次进入从第 1 轮重新开始。主持背景音乐的播放位置不受影响。</p>
+      <p id="reset-status" class="reset-status" role="status" aria-live="polite" hidden></p>
+    </section>
+    <section class="panel people-panel" aria-labelledby="people-title">
+      <div class="panel-heading">
+        <div><h2 id="people-title">照片名单核对</h2><p>不投屏名单不会进入猜猜背，未找到照片的名单需要补充或确认。</p></div>
+      </div>
+      <div class="people-columns">
+        <div><strong>不投屏名单</strong><p id="blocked-names">读取中</p></div>
+        <div><strong>缺少照片</strong><p id="missing-names">读取中</p></div>
+      </div>
+    </section>
+    <section id="media-results" class="panel media-results" hidden aria-live="polite"></section>
 
-    <footer class="privacy-note">照片屏蔽名单只显示读取状态与记录数，名单姓名、游戏谜面和答案不会出现在自检页。</footer>
+    <footer class="privacy-note">题面和答案仍保持隐藏。不投屏姓名仅用于名单核对。</footer>
   </main>
 </body>
 </html>

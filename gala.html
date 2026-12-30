@@ -12,6 +12,7 @@
   </head>
   <body>
     <audio id="background-music" loop preload="auto"></audio>
+    <audio id="crosstalk-music" preload="auto"></audio>
     <main id="stage" data-state="gala">
       <div class="landscape" aria-hidden="true">
         <video id="winter" autoplay muted loop playsinline disablepictureinpicture src="gala/winter.mp4" poster="gala/winter.jpg"></video>
@@ -50,11 +51,39 @@
         </div>
       </section>
       <video id="performance" playsinline preload="auto" disablepictureinpicture hidden></video>
+      <div id="opening-greeting" hidden>
+        <h2 id="greeting-title">还有丁老师的迟到的视频</h2>
+        <video id="greeting-video" aria-labelledby="greeting-title" playsinline preload="auto" disablepictureinpicture></video>
+      </div>
       <button type="button" id="start-movie" aria-label="开始播放" hidden>
         <svg viewBox="0 0 64 64" aria-hidden="true">
           <path d="M16 10Q16 4 22 7L59 28Q65 32 59 36L22 57Q16 60 16 54Z" fill="currentColor"/>
         </svg>
       </button>
+      <div id="crosstalk-panel" hidden>
+        <p id="crosstalk-status" role="status"></p>
+        <div class="audio-bar" role="group" aria-label="相声背景音乐播放控制">
+          <button id="crosstalk-toggle" class="paused" type="button" aria-label="播放">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path class="pause" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+              <path class="play" d="M6 3l15 9-15 9z"/>
+            </svg>
+          </button>
+          <time id="crosstalk-position">0:00</time>
+          <input type="range" id="crosstalk-seek" aria-label="背景音乐播放进度" min="0" max="0" value="0" step="0.1">
+          <time id="crosstalk-length">0:00</time>
+          <button id="crosstalk-sound" type="button" aria-label="静音">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 9h4l6-5v16l-6-5H2z"/>
+              <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                <path class="loud" d="M15 8q4 4 0 8m3-11q7 7 0 14"/>
+                <path class="muted" d="m16 9 6 6m0-6-6 6"/>
+              </g>
+            </svg>
+          </button>
+          <input type="range" id="crosstalk-volume" aria-label="背景音乐音量" min="0" max="1" value="1" step="0.01">
+        </div>
+      </div>
       <div id="controls" role="group" aria-label="视频播放控制" hidden>
         <button id="toggle" type="button" aria-label="暂停">
           <svg viewBox="0 0 24 24" aria-hidden="true">

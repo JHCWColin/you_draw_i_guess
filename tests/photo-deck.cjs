@@ -37,6 +37,15 @@ test('fixed slots, consent and changed photos', async t => {
     assert.ok(region.x + region.w <= portrait.x + portrait.w);
     assert.ok(region.y + region.h <= portrait.y + portrait.h);
   }
+  put('questions.json', JSON.stringify([
+    entry('丙.JPG', '丙', .1),
+    entry('大海主任.JPG', '大海主任', .3),
+    entry('其他.jpg', '其他', .2),
+  ]));
+  put('不投屏.txt', '\uFEFF王连海\r\n');
+  assert.deepEqual(await slots(), [0,2]);
+  assert.deepEqual((await library.list()).files.map(file => file.order + 1), [1,3]);
+  put('questions.json', JSON.stringify([...deck, invalid, deck[0]]));
   put('不投屏.txt', '\uFEFF# 跳过合照\r\n  乙 \r\n王连海\r\n');
   assert.deepEqual(await slots(), [2]);
   put('不投屏.txt', '');

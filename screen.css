@@ -493,7 +493,37 @@ dd { font-size: min(4vmin, 3.2vw); font-weight: 700; text-align: right; font-var
   grid-template-rows: 10vh 68vh 22vh;
 }
 #photo-time { font: 700 4vmin "Segoe UI",sans-serif; font-variant-numeric: tabular-nums; }
-#clue { width: 92vw; height: 68vh; }
+.photo-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 68vh;
+  overflow: hidden;
+  isolation: isolate;
+}
+#clue { position: relative; width: 92vw; height: 100%; }
+#answer-watermark {
+  display: none;
+  position: absolute;
+  inset-inline: 0;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  pointer-events: none;
+  color: #fff6df;
+  opacity: .24;
+  font-size: clamp(18px, 5.4vmin, 70px);
+  font-weight: 800;
+}
+[data-state="photo-result"] #answer-watermark { display: grid; }
+.answer-watermark-row { display: flex; align-items: center; min-width: 0; overflow: hidden; }
+.answer-watermark-track, .answer-watermark-repeat { display: flex; flex: none; white-space: nowrap; }
+.answer-watermark-track { animation: scroll-answer 20s linear infinite; }
+.answer-watermark-row:nth-child(even) .answer-watermark-track {
+  animation-direction: reverse;
+  animation-delay: -3s;
+}
+.answer-watermark-repeat > span { padding-inline-end: .95em; }
+@keyframes scroll-answer { to { transform: translateX(-50%); } }
 #reveal { display: none; text-align: center; }
 [data-state="photo-result"] #reveal { display: block; animation: appear .38s ease-out; }
 #filename { font-size: min(5.4vmin,4vw); overflow-wrap: anywhere; max-width: 92vw; max-height: 15vh; line-height: 1.34; color: var(--gold); overflow: auto; scrollbar-width: none; touch-action: pan-y; }

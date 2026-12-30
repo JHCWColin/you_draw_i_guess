@@ -17,6 +17,8 @@ app.disableHardwareAcceleration();
 
 async function test() {
   require(path.join(root, 'setup-roster.cjs'))();
+  const saveDir = path.join(tempMusic, 'game-progress');
+  require(path.join(root, 'game-progress.cjs'))(ipcMain, saveDir);
   ipcMain.handle('puzzle:images', listImages);
   const questionFile = path.join(tempMusic, '题库.json');
   const row = (题目类型, 题目原文) => ({题目类型, 题目原文});
@@ -30,6 +32,7 @@ async function test() {
   const library = require(path.join(root, 'photos.cjs'))(photoDir);
   ipcMain.handle('photos:list', library.list);
   ipcMain.handle('photos:save', (_, data) => library.save(data));
+  ipcMain.handle('diagnostics:status', () => null);
   const progress = path.join(tempMusic, 'music-progress.json');
   // Keep the fixture sequence deterministic, including the unreadable first file.
   const tracks = musicLibrary(tempMusic, progress, () => .999);
@@ -39,7 +42,7 @@ async function test() {
   const resolveMedia = require(path.join(root, 'programs.cjs'));
   const opening = resolveMedia(process.env.KIOSK_PROGRAMS || path.join(root, 'programs'));
   const fixture = resolveMedia(tempMusic);
-  ipcMain.handle('program:media', (event, key) => (key === '0' || key === '-' ? opening : fixture)(event, key));
+  ipcMain.handle('program:media', (event, key) => (['0', '0-ding', '-', '2'].includes(key) ? opening : fixture)(event, key));
   const theme = path.join(process.env.KIOSK_PROGRAMS || path.join(root, 'programs'), 'fangxing.m4a');
   const hasTheme = fs.existsSync(theme);
   if (hasTheme) fs.copyFileSync(theme, path.join(tempMusic, 'fangxing.m4a'));
@@ -57,7 +60,7 @@ async function test() {
   web.on('console-message', ({ level, message }) => {
     if (level === 'error') {
       errors.push(message);
-      console.error(message);
+      console.error(web.getURL(), message);
     }
   });
   await win.loadFile(path.join(root, 'gala.html'));
@@ -78,7 +81,14 @@ async function test() {
   const until = async (condition, timeout = 5000) => {
     const limit = Date.now() + timeout;
     while (!await run(condition)) {
-      assert.ok(Date.now() < limit, 'Timeout: ' + condition);
+      if (Date.now() >= limit) {
+        const actual = await run(`JSON.stringify({
+          page: location.pathname,
+          state: document.querySelector('#stage')?.dataset.state,
+          notice: document.querySelector('#question-notice, #status')?.textContent,
+        })`);
+        assert.fail(`Timeout: ${condition} actual ${actual}`);
+      }
       await sleep(50);
     }
   };
@@ -93,7 +103,10 @@ async function test() {
     await key(keyName, code);
     await loaded;
     if (expected === 'puzzle') await until('!startButton.disabled', 20000);
+    else if (expected === 'playing') await until("phase === 'playing'", 20000);
     else if (expected === 'prepare') await until("choices.size > 0", 20000);
+    else if (expected === 'diagnostics') assert.match(web.getURL(), /\/diagnostics\.html$/);
+    else if (expected === 'menu') assert.match(web.getURL(), /\/index\.html$/);
     else await until(`stage.dataset.state === '${expected}'`);
   };
   const typeName = async name => {
@@ -142,10 +155,31 @@ async function test() {
     await until('!movie.paused');
     await hover(720, 320);
     assert.ok(await run('controls.hidden && startMovie.hidden && back.hidden'));
+    if (hasTheme) await run("document.querySelector('audio').currentTime = 12; localStorage.setItem('gala.fangxing.seconds', '12')");
     await run('movie.currentTime = movie.duration - .6');
+    if (shortcut === '0' && await opening(null, '0-ding')) {
+      await until("stage.dataset.state === 'video' && !greeting.hidden && greetingVideo.currentTime > .1", 15000);
+      assert.equal(await content('greeting-title'), '还有丁老师的迟到的视频');
+      assert.ok(await run(`movie.hidden && controls.hidden && greetingVideo.src.endsWith('/0-ding.mp4') &&
+        !greetingVideo.muted && greetingVideo.volume > 0 && greetingVideo.videoHeight > greetingVideo.videoWidth &&
+        greetingVideo.getBoundingClientRect().top >= document.querySelector('#greeting-title').getBoundingClientRect().bottom`));
+      if (hasTheme) assert.ok(await run("document.querySelector('#background-music').paused"));
+      await key(' ');
+      await until('greetingVideo.paused');
+      await key(' ');
+      await until('!greetingVideo.paused');
+      await run('greetingVideo.currentTime = greetingVideo.duration - .6');
+    }
     await until("stage.dataset.state === 'closing' && Number(getComputedStyle(stage).opacity) < .95", 15000);
     await until("stage.dataset.state === 'gala' && movie.hidden && !winter.paused && getComputedStyle(stage).opacity === '1'");
     if (hasTheme) await until("!document.querySelector('audio').paused && document.querySelector('audio').volume === 1");
+    if (hasTheme && shortcut === '0') {
+      assert.ok(await run("document.querySelector('audio').currentTime < 5 && Number(localStorage.getItem('gala.fangxing.seconds')) < 1"));
+    }
+    assert.ok(await run("greeting.hidden && !greetingVideo.hasAttribute('src')"));
+    if (hasTheme && shortcut === '-') {
+      assert.ok(await run("document.querySelector('audio').currentTime > 12"));
+    }
     if (shortcut === '-') {
       assert.ok(await run('movie.muted && movie.volume === .25'));
       await run('movie.muted = false; movie.volume = 1');
@@ -162,14 +196,27 @@ async function test() {
   await sleep(350);
   await snap('gala-4-3');
   win.setSize(1280, 720);
-  const diagnosticsLoaded = new Promise(resolve => web.once('did-finish-load', resolve));
-  await key('9');
-  await diagnosticsLoaded;
-  assert.ok(await run("location.pathname.endsWith('/diagnostics.html')"));
-  const galaLoaded = new Promise(resolve => web.once('did-finish-load', resolve));
-  await click('enter');
-  await galaLoaded;
-  await state('gala');
+  await navigate('9', 'diagnostics');
+  await win.loadFile(path.join(root, 'media-probe.html'));
+  if (hasTheme) {
+    const localAudioUrl = await win.webContents.executeJavaScript("window.game.programMedia('fangxing')");
+    assert.ok(localAudioUrl?.startsWith('file:'));
+    const localAudioMetadata = await win.webContents.executeJavaScript(`(async () => {
+      const audio = new Audio();
+      audio.muted = true;
+      audio.preload = 'metadata';
+      const outcome = new Promise(resolve => {
+        audio.addEventListener('loadedmetadata', () => resolve({ ready: audio.readyState, duration: audio.duration }), { once: true });
+        audio.addEventListener('error', () => resolve({ error: audio.error?.code }), { once: true });
+      });
+      audio.src = ${JSON.stringify(localAudioUrl)};
+      audio.load();
+      return outcome;
+    })()`);
+    assert.ok(localAudioMetadata.ready >= 1, JSON.stringify(localAudioMetadata));
+    console.log('PASS: muted local audio metadata loads from the file-origin probe page');
+  }
+  await win.loadFile(path.join(root, 'gala.html'));
   await run('clearTimeout(timer); tick(newYear - 90061000); clearTimeout(timer)');
   assert.equal(await run('clock.textContent.trim()'), '01天01时01分01秒');
   await run('clearTimeout(timer); tick(newYear)');
@@ -188,7 +235,23 @@ async function test() {
   await state('gala');
   await key('2');
   if (hasTheme) await until("document.querySelector('audio').paused && document.querySelector('audio').volume === 0");
-  await until("stage.dataset.state === 'black' && back.hidden", 6500);
+  await until("stage.dataset.state === 'crosstalk' && back.hidden && !crosstalkPanel.hidden", 6500);
+  assert.ok(await run(`winter.loop && winter.muted && !winter.paused &&
+    getComputedStyle(winter.parentElement).visibility === 'visible' &&
+    getComputedStyle(winter.parentElement).opacity === '1'`));
+  await run('winter.currentTime = winter.duration - .3');
+  await until('winter.currentTime > .05 && winter.currentTime < 1.5 && !winter.paused');
+  if (await opening(null, '2')) {
+    await until('crosstalk.readyState >= 2');
+    assert.ok(await run("crosstalk.paused && crosstalk.currentTime === 0 && crosstalkToggle.classList.contains('paused')"));
+    await click('crosstalk-toggle');
+    await until('crosstalk.currentTime > .1');
+    assert.ok(await run("crosstalkStatus.textContent === '' && getComputedStyle(crosstalkStatus).display === 'none'"));
+    await key(' ');
+    await until('crosstalk.paused && !winter.paused');
+    await key(' ');
+    await until('!crosstalk.paused');
+  }
   await touch('touchStart', [{ x: 640, y: 360 }]);
   await touch('touchEnd', []);
   await until('!back.hidden');
@@ -231,14 +294,30 @@ async function test() {
     if (hasTheme) await until("!document.querySelector('audio').paused");
     console.log('PASS: version selection, playback and automatic return for', media);
   }
-  for (const [i, name] of ['致：黯淡星', '打上花火', '修炼爱情', '拼接遗憾', 'BEYANGDE'].entries()) {
-    const number = i + 3;
+  for (const [number, name] of [[3, '欢迎校长致辞！'], [5, '欢迎王主任致辞！'], [4, '打上花火'], [7, 'BEYANGDE']]) {
+    const isSpeech = number === 3 || number === 5;
+    if (isSpeech && hasTheme) await until("!document.querySelector('#background-music').paused && document.querySelector('#background-music').volume === 1");
     await key(String(number));
     await until("stage.dataset.state === 'intro'");
     assert.equal(await content('title'), name);
     assert.equal(await run('back.hidden'), false);
-    const artists = ['陈元希、王景弘','董顺航、王景弘','鞠昊宇','曲洪涛','历承然、王睿、刘家瑞、潘峻锋'];
-    assert.equal(await content('intro'), '接下来请欣赏' + artists[i] + '带来的歌曲');
+    if (isSpeech) {
+      if (hasTheme) assert.ok(await run("document.querySelector('#background-music').paused && document.querySelector('#background-music').volume === 0"));
+      assert.equal(await content('intro'), '接下来，让我们以热烈的掌声');
+      assert.ok(await run("movie.hidden && !movie.hasAttribute('src')"));
+      await key(' ');
+      await state('intro');
+      const speechStopped = await run("document.querySelector('audio').currentTime");
+      await click('back');
+      await until("stage.dataset.state === 'farewell' && Number(getComputedStyle(stage).opacity) < 1");
+      await until("stage.dataset.state === 'gala' && !winter.paused && back.hidden");
+      if (hasTheme) await until(`!document.querySelector('audio').paused && document.querySelector('audio').currentTime >= ${speechStopped} && document.querySelector('audio').currentTime < ${speechStopped + 2}`);
+      await until("getComputedStyle(stage).opacity === '1'");
+      console.log('PASS: speech announcement', number, 'farewell fade and music resume');
+      continue;
+    }
+    const artists = { 4: '董顺航、王景弘', 7: '历承然、王睿、刘家瑞、潘峻锋、刘增瑞' };
+    assert.equal(await content('intro'), '接下来请欣赏' + artists[number] + '带来的歌曲');
     if (number === 7) {
       await sleep(1100);
       await snap('intro-7');
@@ -264,7 +343,7 @@ async function test() {
     await click('back');
     await state('gala');
   }
-  for (const number of ['3', '4', '5']) {
+  for (const number of ['4', '6']) {
     const video = process.env.KIOSK_PROGRAMS
       ? path.join(process.env.KIOSK_PROGRAMS, number + '.mp4') : path.join(root, 'gala/winter.mp4');
     fs.copyFileSync(video, path.join(tempMusic, number + '.MP4'));
@@ -326,7 +405,7 @@ async function test() {
     await click('sound');
     await key(' ');
     await until('!movie.paused && !movie.muted');
-    if (number === '3') {
+    if (number === '4') {
       await until('controls.hidden');
       await touch('touchStart', [{ x: 640, y: 360 }]);
       await touch('touchEnd', []);
@@ -343,7 +422,7 @@ async function test() {
   const checkpoint = await run("Number(localStorage.getItem('gala.fangxing.seconds'))");
   if (hasTheme) assert.ok(checkpoint > leftAt + .8);
   await sleep(1250);
-  await state('menu');
+  assert.match(web.getURL(), /\/index\.html$/);
   assert.equal(await run("document.querySelectorAll('.games li').length"), 5);
   await snap('menu');
   await touch('touchStart', [{ x: 640, y: 360 }]);
@@ -519,11 +598,20 @@ async function test() {
   assert.equal(await content('winner'), '无人答对');
   await key(' ');
   assert.equal(await run("document.querySelector('.round').textContent"), '第 3 轮');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(saveDir, 'drawing.json'))),
+    JSON.parse(JSON.stringify(await run('window.game.readProgress("drawing")'))));
   await navigate('Ctrl+Enter', 'menu');
-  await navigate('1', 'home');
-  await key(' ');
-  await state('select');
-  assert.equal(await run("document.querySelector('.round').textContent"), '第 1 轮');
+  await navigate('1', 'select');
+  assert.equal(await run("document.querySelector('.round').textContent"), '第 3 轮');
+  await typeName(short);
+  await until("stage.dataset.state === 'drawing'");
+  await touch('touchStart', [{ x: 600, y: 200 }]);
+  await touch('touchEnd', []);
+  await key('9');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('1', 'pause');
+  assert.equal((await pixel('paper', 600, 200))[3], 255);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(saveDir, 'drawing.json'))).round, 3);
   await navigate('Ctrl+Enter', 'menu');
   await navigate('ArrowDown', 'home', 'Numpad2');
   await sleep(1250);
@@ -578,10 +666,8 @@ async function test() {
   await state('select');
   assert.equal(await run("document.querySelector('.round').textContent"), '第 1000 轮');
   await navigate('Ctrl+Enter', 'menu');
-  await navigate('2', 'home');
-  await key(' ');
-  await state('select');
-  assert.equal(await run("document.querySelector('.round').textContent"), '第 1 轮');
+  await navigate('2', 'select');
+  assert.equal(await run("document.querySelector('.round').textContent"), '第 1000 轮');
   await typeName(short);
   await navigate('Ctrl+Enter', 'menu');
   await navigate('4', 'home');
@@ -661,15 +747,21 @@ async function test() {
   await until('cover.naturalWidth > 0 && !sleeve.hidden');
   await sleep(650);
   await snap('music-tagged');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(saveDir, 'music.json'))).state, 'result');
   await navigate('Ctrl+Enter', 'menu');
-  await navigate('4', 'home');
+  await navigate('4', 'result');
+  assert.equal(await content('recap-title'), '测试歌名');
   await key(' ');
   await until("stage.dataset.state === 'music'");
   assert.equal(await run('round'), 3);
   assert.equal(await run('music.title'), '没有标签 - Live');
+  await sleep(1200);
+  await key('9');
+  const savedMusic = await run('music.snapshot().position');
   await navigate('Ctrl+Enter', 'menu');
-  await navigate('4', 'home');
-  await key(' ');
+  await navigate('4', 'pause');
+  assert.ok(Math.abs(await run('music.snapshot().position') - savedMusic) < .1);
+  await key('9');
   await until("stage.dataset.state === 'music'");
   assert.equal(await run('round'), 3);
   assert.ok(await run("sleeve.hidden && !cover.hasAttribute('src') && !credits.textContent"));
@@ -726,6 +818,9 @@ async function test() {
   assert.ok(names.slice(0,2).includes(first));
   await sleep(500);
   await snap('photo-result');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('5', 'photo-result');
+  assert.equal(await content('filename'), first);
   await key(' ');
   await until("stage.dataset.state === 'photo'");
   await key('Enter');
@@ -739,11 +834,11 @@ async function test() {
   await key(' ');
   await until("phase === 'countdown'");
   await until("phase === 'playing'");
-  assert.equal(await run('currentPuzzle.number'), (await listImages())[0].number);
-  assert.equal(await run('nextPuzzle().number'), (await listImages())[1].number);
+  const chosenFile = await run('currentPuzzle.file');
+  assert.equal(await run('new Set([...drawn, ...queue]).size'), await run('pool.length'));
   await sleep(300);
   await snap('puzzle');
-  assert.ok(await run('players.every(p => p.board.groups.length >= 24 && p.timer.textContent !== "00:00.00")'));
+  assert.ok(await run('players.every(p => p.board.groups.length === currentPuzzle.columns * currentPuzzle.rows && p.timer.textContent !== "00:00.00")'));
   const points = await run(`players.map(({ board }, i) => {
     const rect = board.canvas.getBoundingClientRect();
     const group = board.groups.at(-1);
@@ -757,6 +852,11 @@ async function test() {
   await until('players.every(p => p.board.drags.size === 1)');
   await touch('touchEnd', []);
   await until('players.every(p => !p.board.drags.size)');
+  const boards = await run('players.map(p => p.board.snapshot())');
+  await navigate('Ctrl+Enter', 'menu');
+  await navigate('3', 'playing');
+  assert.equal(await run('currentPuzzle.file'), chosenFile);
+  assert.deepEqual(await run('players.map(p => p.board.snapshot())'), boards);
   // Align the pieces and let the normal snapping and finish callbacks decide the race.
   await run(`players.forEach(({ board }, i) => {
     for (const group of board.groups) group.x = group.y = 2;
@@ -764,6 +864,23 @@ async function test() {
   })`);
   await until("phase === 'finished'");
   assert.equal(await run('players[0].status.textContent'), '获胜');
+  const before = await run('({ queue, drawn })');
+  assert.ok(await run(`(() => {
+    const pending = queue.slice(), picked = drawn.slice();
+    for (let i = 0; i < pending.length; i++) {
+      const topic = nextPuzzle();
+      if (topic.file !== pending[i] || drawn.includes(topic.file)) return false;
+      drawn.push(queue.shift());
+    }
+    const all = new Set(drawn);
+    const next = nextPuzzle();
+    const passed = all.size === pool.length && queue[0] === next.file && drawn.length === 0
+      && queue.length === pool.length && (pool.length === 1 || next.file !== pending.at(-1));
+    queue = pending;
+    drawn = picked;
+    return passed;
+  })()`));
+  assert.deepEqual(await run('({ queue, drawn })'), before);
   await click('reset');
   assert.equal(await run('phase'), 'ready');
   await click('start');

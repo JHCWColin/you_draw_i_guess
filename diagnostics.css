@@ -59,7 +59,7 @@ main { width: min(1380px, calc(100% - 64px)); margin: 0 auto; padding: 23px 0 14
 .eyebrow { margin: 0 0 3px; color: var(--blue); font-size: 11px; font-weight: 800; letter-spacing: .13em; }
 h1 { margin: 0; font-size: clamp(27px, 2.25vw, 38px); line-height: 1.15; letter-spacing: .015em; }
 .intro { max-width: 690px; margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
-.actions { display: flex; flex: 0 0 auto; gap: 9px; }
+.actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; justify-content: end; gap: 9px; }
 button {
   min-height: 42px;
   padding: 0 17px;
@@ -76,6 +76,8 @@ button:hover { background: #f4f8fc; }
 button:focus-visible { outline: 3px solid #6ab3da; outline-offset: 2px; }
 button.primary { border-color: var(--navy); background: var(--navy); color: white; }
 button.primary:hover { background: #223756; }
+button.danger { border-color: #e2a6ad; color: #a13e4a; }
+button.danger:hover { background: #fff2f3; }
 
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: 15px; }
 .panel {
@@ -136,6 +138,20 @@ button.primary:hover { background: #223756; }
 .sequence-box strong { font-size: 11px; }
 .sequence-box p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
 .privacy-note { margin: 12px 3px 0; color: #768398; font-size: 10px; line-height: 1.45; }
+.people-panel { margin-top: 15px; }
+.reset-panel { margin-top: 15px; }
+.reset-panel .panel-heading { align-items: center; margin-bottom: 8px; }
+.reset-panel .panel-heading p { margin-top: 5px; font-size: 12px; }
+.reset-panel button { flex: 0 0 auto; }
+.reset-panel button[data-armed="true"] { border-color: #a13e4a; background: #a13e4a; color: #fff; }
+.reset-hint { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.55; }
+.reset-status { margin: 9px 0 0; padding: 8px 10px; border-radius: 9px; background: #e7f5ef; color: #187256; font-size: 12px; line-height: 1.45; }
+.reset-status[data-state="error"] { background: #fff2f3; color: #a13e4a; }
+.people-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
+.people-columns > div { min-width: 0; padding: 12px; border: 1px solid #e0e6ed; border-radius: 11px; background: #fbfcfe; }
+.people-columns strong { color: #2d3d54; font-size: 12px; }
+.people-columns p { min-height: 2.8em; margin: 7px 0 0; color: var(--muted); font-size: 11px; line-height: 1.6; }
+.media-results { margin-top: 15px; color: #40516a; font-size: 12px; line-height: 1.5; }
 
 @media (max-width: 950px) {
   html, body { min-width: 0; }

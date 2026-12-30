@@ -50,7 +50,7 @@ function createMusicPlayer() {
     frame = requestAnimationFrame(step);
   }
 
-  async function playRound() {
+  async function playRound(saved) {
     const advance = stage.dataset.state === 'result';
     enter('music-loading');
     endFade();
@@ -62,7 +62,15 @@ function createMusicPlayer() {
       try {
         const playlist = await window.game.musicTracks();
         tracks = playlist.tracks;
-        setRound(playlist.round);
+        const finished = saved?.state === 'result';
+        const index = tracks.findIndex(track => track.url === saved?.media?.url);
+        if (!saved || index === -1 || saved.round + Number(finished) !== playlist.round) {
+          saved = undefined;
+          elapsed = 0;
+        } else if (!finished) {
+          tracks = tracks.slice(index).concat(tracks.slice(0, index));
+        }
+        setRound(saved?.round ?? playlist.round);
       } catch {
         return message('无法读取音乐文件夹', '请检查 music 文件夹是否存在');
       }
@@ -83,28 +91,47 @@ function createMusicPlayer() {
       stopClock();
       enter('ended');
       $('#music-status').textContent = '播放完毕 · 按 0 重播';
+      saveGame();
     };
     while (tracks.length) {
-      current = { ...tracks[0] };
+      current = { ...(saved?.state === 'result'
+        ? tracks.find(track => track.url === saved.media.url) : tracks[0]) };
       audio.src = current.url;
       try {
-        await audio.play();
+        if (saved) {
+          await new Promise((resolve, reject) => {
+            audio.onloadedmetadata = resolve;
+            audio.onerror = reject;
+          });
+          audio.onloadedmetadata = audio.onerror = null;
+          if (Number.isFinite(saved.media.position)) audio.currentTime = Math.min(audio.duration, saved.media.position);
+        }
+        if (!saved || saved.state === 'music') await audio.play();
       } catch {
         // Remove unreadable files from this session without revealing their names.
-        tracks.shift();
+        if (saved?.state === 'result') setRound(saved.round + 1);
+        else tracks.shift();
+        saved = undefined;
+        elapsed = 0;
         continue;
       }
       audio.onerror = failed;
       setRound(round, current.number);
       if (fading) crossfade();
       const track = current;
-      window.game.musicDetails(track.url).then(tags => {
+      const details = window.game.musicDetails(track.url).then(tags => {
         if (current !== track) return;
-        current = { ...tags, title: tags.title || track.title,
-          translation: tags.translation || track.translation, artist: tags.artist || track.artist };
+        Object.assign(current, tags, { title: tags.title || track.title,
+          translation: tags.translation || track.translation, artist: tags.artist || track.artist });
         if (stage.dataset.state === 'result') reveal();
       }).catch(() => {}); // The filename is enough for a playable round.
-      listen();
+      if (saved) {
+        // Restoring a result page waits for tags so the revealed title is complete on first paint.
+        if (saved.state === 'result') await details;
+        if (current !== track) return;
+        $('#music-status').textContent = saved.state === 'ended' ? '播放完毕 · 按 0 重播' : '请听音乐';
+        restorePlayState(saved);
+      } else listen();
       return;
     }
     endFade();
@@ -150,6 +177,7 @@ function createMusicPlayer() {
   return {
     playRound,
     reveal,
+    snapshot: () => current && { url: current.url, position: audio.currentTime },
     get title() { return current.title; },
     finish(round) {
       audio.onended = audio.onerror = null;

@@ -10,6 +10,7 @@ const tugMarker = tugBar.querySelector('.tug-marker');
 const tugStatus = document.querySelector('#tug-status');
 const teamScores = [document.querySelector('#red-score'), document.querySelector('#blue-score')];
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let snapAudio;
 window.game.setAmbientMode(true);
 const topicNames = {
   '151288374_p0_master1200.jpg': '星野',
@@ -17,13 +18,14 @@ const topicNames = {
 };
 
 function puzzleGrid(ratio) {
+  const maxSide = 6;
   let best;
   let bestScore = Infinity;
-  for (let columns = 2; columns <= 10; columns++) {
-    for (let rows = 2; rows <= 10; rows++) {
+  for (let columns = 2; columns <= maxSide; columns++) {
+    for (let rows = 2; rows <= maxSide; rows++) {
       const count = columns * rows;
-      if (count < 20 || count > 25) continue;
-      const score = Math.abs(Math.log(columns / rows / ratio)) + Math.abs(count - 22) * 0.022;
+      if (count < 30) continue;
+      const score = Math.abs(Math.log(columns / rows / ratio)) + Math.abs(count - 36) * 0.01;
       if (score >= bestScore) continue;
       best = { columns, rows };
       bestScore = score;
@@ -50,9 +52,10 @@ async function loadPool() {
     image.src = `assets/${encodeURIComponent(file)}`;
     try {
       await image.decode();
+      const ratio = image.naturalWidth / image.naturalHeight;
       const photo = scaledImage(image, 1600);
-      puzzles.push({ number, name: Object.hasOwn(topicNames, file) ? topicNames[file] : file.replace(/\.[^.]+$/, ''),
-        photo, preview: scaledImage(photo, 320), ...puzzleGrid(photo.width / photo.height) });
+      puzzles.push({ file, number, name: Object.hasOwn(topicNames, file) ? topicNames[file] : file.replace(/\.[^.]+$/, ''),
+        photo, ratio, preview: scaledImage(photo, 320), ...puzzleGrid(ratio) });
     } catch {
       console.warn('跳过无法读取的题图', file);
     } finally {
@@ -82,10 +85,42 @@ let drawTimer;
 let drawAnimation;
 let currentPuzzle;
 let pool;
-const cursorKey = 'puzzle-next-v1';
+let queue = [];
+let drawn = [];
+let currentDrawn = false;
+let layoutSeed;
+
+function restoreQueue(saved) {
+  const files = new Set(pool.map(puzzle => puzzle.file));
+  drawn = Array.isArray(saved?.drawn) ? [...new Set(saved.drawn)] : [];
+  const waiting = new Set([...files].filter(file => !drawn.includes(file)));
+  queue = Array.isArray(saved?.queue) ? saved.queue.filter(file => waiting.delete(file)) : [];
+  queue.push(...shuffle([...waiting], Math.random));
+}
+
 function nextPuzzle() {
-  const next = Number(sessionStorage.getItem(cursorKey) || 1);
-  return pool.find(p => p.number >= next) || pool[0];
+  if (!queue.length) {
+    const last = drawn.at(-1);
+    queue = shuffle(pool.map(puzzle => puzzle.file), Math.random);
+    if (queue.length > 1 && queue[0] === last) {
+      [queue[0], queue[1]] = [queue[1], queue[0]];
+    }
+    drawn = [];
+  }
+  return pool.find(puzzle => puzzle.file === queue[0]);
+}
+
+function savePuzzle() {
+  if (!currentPuzzle) return;
+  const now = performance.now();
+  window.game.saveProgress('puzzle', {
+    version: 1, queue, drawn, currentDrawn, file: currentPuzzle.file,
+    columns: currentPuzzle.columns, rows: currentPuzzle.rows, ratio: currentPuzzle.ratio,
+    seed: layoutSeed, phase,
+    elapsed: phase === 'playing' ? Math.max(0, now - startAt) : 0,
+    remaining: phase === 'countdown' ? Math.max(0, startAt - now) : 3000,
+    players: players.map(player => ({ finish: player.finish, groups: player.board.snapshot() })),
+  });
 }
 
 function formatTime(centiseconds) {
@@ -124,11 +159,40 @@ function updateTugOfWar(total = currentPuzzle.columns * currentPuzzle.rows - 1) 
   teamScores[1].textContent = String(blue);
 }
 
+function enableSnapSound() {
+  if (!window.AudioContext) return;
+  snapAudio ??= new AudioContext();
+  if (snapAudio.state === 'suspended') snapAudio.resume().catch(() => {});
+}
+
+function playSnapSound() {
+  if (snapAudio?.state !== 'running') return;
+  const now = snapAudio.currentTime;
+  const click = snapAudio.createOscillator();
+  const envelope = snapAudio.createGain();
+  click.type = 'triangle';
+  click.frequency.setValueAtTime(950, now);
+  click.frequency.exponentialRampToValueAtTime(310, now + 0.055);
+  envelope.gain.setValueAtTime(0.001, now);
+  envelope.gain.linearRampToValueAtTime(0.15, now + 0.004);
+  envelope.gain.exponentialRampToValueAtTime(0.001, now + 0.083);
+  click.connect(envelope).connect(snapAudio.destination);
+  click.onended = () => envelope.disconnect();
+  click.start(now);
+  click.stop(now + 0.09);
+}
+
 function onJoined(player, groups, timestamp) {
+  playSnapSound();
   setProgress(player, currentPuzzle.columns * currentPuzzle.rows - groups);
   if (groups > 1) return;
 
   player.finish = Math.max(0, Math.floor((timestamp - startAt) / 10));
+  renderFinish(player);
+  savePuzzle();
+}
+
+function renderFinish(player, celebrate = true) {
   displayTime(player, player.finish);
   const other = players.find((candidate) => candidate !== player);
   if (other.finish === null) {
@@ -136,7 +200,7 @@ function onJoined(player, groups, timestamp) {
     player.element.classList.add('winner');
     player.result.textContent = `${player.name}率先完成`;
     player.result.hidden = false;
-    player.celebration.play();
+    if (celebrate) player.celebration.play();
     return;
   }
 
@@ -150,7 +214,7 @@ function onJoined(player, groups, timestamp) {
     candidate.status.textContent = gap === 0 ? '并列第一' : winner ? '获胜' : '已完成';
     candidate.result.textContent = gap === 0 ? '并列第一' : winner ? `${candidate.name}获胜` : `慢 ${(gap / 100).toFixed(2)} 秒`;
     candidate.result.hidden = false;
-    if (winner && candidate === player) candidate.celebration.play();
+    if (celebrate && winner && candidate === player) candidate.celebration.play();
   }
 }
 
@@ -170,6 +234,7 @@ function raceTick(now) {
         player.countdown.hidden = true;
         player.status.textContent = '拼图中';
       }
+      savePuzzle();
     }
   }
 
@@ -183,7 +248,7 @@ function raceTick(now) {
   if (phase === 'countdown' || phase === 'playing') raceFrame = requestAnimationFrame(raceTick);
 }
 
-function resetRound(puzzle = currentPuzzle) {
+function resetRound(puzzle = currentPuzzle, seed = Math.floor(Math.random() * 4294967296)) {
   cancelAnimationFrame(raceFrame);
   clearTimeout(drawTimer);
   drawAnimation?.cancel();
@@ -193,7 +258,7 @@ function resetRound(puzzle = currentPuzzle) {
   puzzleSize.textContent = `第 ${puzzle.number} 题 · ${puzzle.columns} × ${puzzle.rows}`;
   startButton.disabled = false;
   startButton.textContent = '开始比赛';
-  const seed = Math.floor(Math.random() * 4294967296);
+  layoutSeed = seed;
   for (const player of players) {
     clearTimeout(player.rejectTimer);
     player.board.reset(puzzle, seed);
@@ -209,22 +274,30 @@ function resetRound(puzzle = currentPuzzle) {
   }
 }
 
-function countdown(puzzle) {
-  sessionStorage.setItem(cursorKey, String(puzzle.number + 1));
-  resetRound(puzzle);
+function countdown(remaining = 3000) {
+  clearTimeout(drawTimer);
+  drawAnimation?.cancel();
+  roulette.hidden = true;
   phase = 'countdown';
   startButton.disabled = true;
   startButton.textContent = '准备开赛';
   for (const player of players) player.status.textContent = '准备';
-  startAt = performance.now() + 3000;
+  startAt = performance.now() + remaining;
+  savePuzzle();
   raceTick(performance.now());
 }
 
 startButton.addEventListener('click', () => {
-  // The reel can show different previews, but the winner follows the printed order.
+  enableSnapSound();
+  if (phase === 'ready' && currentDrawn) return countdown();
   const chosen = nextPuzzle();
+  queue.shift();
+  drawn.push(chosen.file);
+  currentDrawn = true;
+  resetRound(chosen);
   const pick = (choices) => choices[Math.floor(Math.random() * choices.length)];
   phase = 'drawing';
+  savePuzzle();
   startButton.disabled = true;
   startButton.textContent = '抽题中';
   for (const player of players) player.celebration.stop();
@@ -261,11 +334,17 @@ startButton.addEventListener('click', () => {
   }
   drawTimer = setTimeout(() => {
     drawTitle.textContent = `第 ${chosen.number} 题 · ${chosen.name} · ${chosen.columns} × ${chosen.rows}`;
-    drawTimer = setTimeout(() => countdown(chosen), 550);
+    drawTimer = setTimeout(countdown, 550);
   }, duration);
 });
 
-resetButton.addEventListener('click', () => resetRound());
+resetButton.addEventListener('click', () => {
+  if (phase === 'finished') {
+    currentDrawn = false;
+    resetRound(nextPuzzle());
+  } else resetRound();
+  savePuzzle();
+});
 
 window.addEventListener('keydown', (event) => {
   if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -279,8 +358,46 @@ window.addEventListener('contextmenu', (event) => event.preventDefault());
 window.addEventListener('blur', () => {
   for (const player of players) player.board?.cancelAll();
 });
+window.addEventListener('beforeunload', savePuzzle);
+window.setInterval(() => {
+  if (phase === 'playing') savePuzzle();
+}, 5000);
 
-loadPool().then((loaded) => {
+function restoreRound(saved) {
+  const puzzle = pool.find(item => item.file === saved?.file);
+  currentDrawn = Boolean(puzzle && saved.currentDrawn);
+  if (!currentDrawn) {
+    resetRound(nextPuzzle());
+    return;
+  }
+  const sameGrid = puzzle.columns === saved.columns && puzzle.rows === saved.rows && puzzle.ratio === saved.ratio;
+  resetRound(puzzle, sameGrid ? saved.seed : undefined);
+  if (!sameGrid) return;
+  if (saved.phase === 'drawing' || saved.phase === 'countdown') {
+    countdown(saved.remaining);
+    return;
+  }
+  if (!['playing', 'finished'].includes(saved.phase) || saved.players?.length !== players.length) return;
+  if (!players.every((player, i) => player.board.restore(saved.players[i].groups))) {
+    resetRound(puzzle);
+    return;
+  }
+  phase = 'playing';
+  startAt = performance.now() - saved.elapsed;
+  startButton.disabled = true;
+  startButton.textContent = '比赛进行中';
+  for (const [index, player] of players.entries()) {
+    player.status.textContent = '拼图中';
+    player.finish = saved.players[index].finish;
+    setProgress(player, puzzle.columns * puzzle.rows - player.board.groups.length);
+  }
+  for (const player of players) {
+    if (player.finish !== null) renderFinish(player, false);
+  }
+  raceTick(performance.now());
+}
+
+loadPool().then(async (loaded) => {
   pool = loaded;
   if (!pool.length) throw new Error('No usable puzzle images');
   for (const player of players) {
@@ -295,9 +412,12 @@ loadPool().then((loaded) => {
           if (phase === 'playing' && player.finish === null) player.status.textContent = '拼图中';
         }, 1600);
       },
+      savePuzzle,
     );
   }
-  resetRound(nextPuzzle());
+  const saved = await window.game.readProgress('puzzle');
+  restoreQueue(saved);
+  restoreRound(saved);
   resetButton.disabled = false;
 }).catch(() => {
   startButton.textContent = '图片不可用';

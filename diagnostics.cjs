@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const { open } = require('node:fs/promises');
 const { fileURLToPath } = require('node:url');
 
-const PROGRAM_KEYS = ['0', '-', '3', '4', '5', '7', '8-伴奏', '8-原唱'];
+const PROGRAM_KEYS = ['0', '0-ding', '-', '2', '4', '6', '7', '8-伴奏', '8-原唱'];
 const LFS_POINTER = 'version https://git-lfs.github.com/spec/';
 
 async function readyFile(file) {
@@ -35,6 +35,7 @@ module.exports = function createDiagnostics({
   puzzleImages,
   programMedia,
   ambient,
+  gameProgressFolder,
   musicProgressPath,
   displayInfo,
   runtimeMode = '工作区启动',
@@ -50,22 +51,25 @@ module.exports = function createDiagnostics({
       ambient.playlist().catch(() => ({ urls: [] })),
     ]);
 
-    let consentList = { available: false, entries: 0 };
+    let consentList = { available: false, entries: 0, names: [] };
     try {
       const content = await fs.readFile(path.join(root, 'photos', '不投屏.txt'), 'utf8');
       consentList = {
         available: true,
-        entries: content.split(/\r?\n/).map(line => line.split('#')[0].trim()).filter(Boolean).length,
+        names: content.split(/\r?\n/).map(line => line.split('#')[0].trim()).filter(Boolean),
       };
+      consentList.entries = consentList.names.length;
     } catch (error) {
       if (error.code !== 'ENOENT') consentList = { available: false, entries: 0 };
     }
 
-    let roster = { ready: false, readable: false, entries: 0 };
+    let roster = { ready: false, readable: false, entries: 0, names: [] };
     try {
       const content = await fs.readFile(rosterPath, 'utf8');
       const entries = content.match(/^[ \t]*\[[ \t]*['"][a-z]+['"][ \t]*,/gm) ?? [];
-      roster = { ready: entries.length > 0, readable: true, entries: entries.length };
+      const names = [...content.matchAll(/\[[ \t]*['"][a-z]+['"][ \t]*,[ \t]*['"]([^'"]+)['"]/g)].map(match => match[1]);
+      roster = { ready: entries.length > 0, readable: true, entries: entries.length,
+        names };
     } catch { /* A broken roster does not hide the other checks. */ }
 
     let musicProgress = { present: false, readable: false };
@@ -80,6 +84,19 @@ module.exports = function createDiagnostics({
       if (error.code !== 'ENOENT') musicProgress = { present: true, readable: false };
     }
 
+    const savedGames = [];
+    const invalidGames = [];
+    if (gameProgressFolder) {
+      for (const mode of ['drawing', 'acting', 'music', 'photo', 'puzzle']) {
+        try {
+          const saved = JSON.parse(await fs.readFile(path.join(gameProgressFolder, mode + '.json'), 'utf8'));
+          (saved?.version === 1 ? savedGames : invalidGames).push(mode);
+        } catch (error) {
+          if (error.code !== 'ENOENT') invalidGames.push(mode);
+        }
+      }
+    }
+
     const puzzleAssets = await Promise.all(puzzleList.map(async item =>
       readyFile(path.join(root, 'puzzle', 'assets', item.file))));
     const programStatus = await Promise.all(PROGRAM_KEYS.map(async key => {
@@ -91,6 +108,10 @@ module.exports = function createDiagnostics({
     const backgroundAssets = await Promise.all((ambientPlaylist.urls ?? []).map(url =>
       readyFile(fileURLToPath(url))));
     const trackRows = songs?.tracks ?? [];
+    const canonical = name => ({ '大海主任': '王连海', '腾翔宇': '滕翔宇' }[name] || name);
+    const subjects = name => path.parse(name).name.replace(/\s*\(\d+\)$/, '').split('+').map(part => canonical(part.trim()));
+    const photoNames = new Set((photoDeck?.files ?? []).flatMap(file => subjects(file.name)));
+    const blockedNames = new Set(consentList.names.map(canonical));
 
     return {
       runtime: {
@@ -119,6 +140,7 @@ module.exports = function createDiagnostics({
         total: photoDeck?.total ?? 0,
         answersHidden: true,
         consentList,
+        missingNames: roster.names.filter(name => !blockedNames.has(name) && !photoNames.has(name)),
       },
       musicGame: {
         ready: trackRows.length > 0,
@@ -126,6 +148,10 @@ module.exports = function createDiagnostics({
         fixedOrder: trackRows.length > 0 && trackRows.every(track => Number.isSafeInteger(track.number)),
         progress: musicProgress,
         answersHidden: true,
+      },
+      gameProgress: {
+        saved: savedGames,
+        invalid: invalidGames,
       },
       puzzle: {
         expected: puzzleList.length,

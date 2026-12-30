@@ -52,3 +52,23 @@ test('shuffle once, resume at 21 after restart, and repeat the same 66 songs in 
   assert.deepEqual(changed.tracks.slice(0, -1), tracks.slice(1));
   assert.equal(changed.tracks.at(-1).title, '新增');
 });
+
+test('reset forgets the saved cursor and starts again from the first song', async t => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'kiosk-reset-'));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const progress = path.join(folder, 'progress.json');
+  const order = ['first.mp3', 'second.mp3', 'third.mp3'];
+  for (const name of order) fs.writeFileSync(path.join(folder, name), '');
+  fs.writeFileSync(path.join(folder, 'order.json'), JSON.stringify(order));
+  const music = library(folder, progress, () => assert.fail('unexpected shuffle'));
+  const { tracks } = await music.list();
+  music.finish(tracks[0].url, 1);
+  assert.equal((await music.list()).round, 2);
+  assert.ok(fs.existsSync(progress));
+  assert.equal(music.reset(), true);
+  assert.equal(fs.existsSync(progress), false);
+  const restarted = await music.list();
+  assert.equal(restarted.round, 1);
+  assert.equal(restarted.tracks[0].title, 'first');
+  assert.equal(music.reset(), true);
+});

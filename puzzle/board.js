@@ -1,8 +1,10 @@
 const TAB_MARGIN = 0.24;
-const FIELD_WIDTH = 9.2;
-const FIELD_HEIGHT_SCALE = 7.8;
-const MIN_FIELD_HEIGHT = 7.4;
+const MIN_FIELD_WIDTH = 10.5;
+const MIN_FIELD_HEIGHT = 9;
 const SNAP_DURATION = 115;
+const SNAP_GLOW_DURATION = 440;
+const REVEAL_DELAY = 95;
+const REVEAL_DURATION = 540;
 const MIN_ZOOM = 0.88;
 const MAX_ZOOM = 1.14;
 const SNAP_DISTANCE = 0.26;
@@ -43,32 +45,54 @@ function edge(path, x, y, dx, dy, join, reverse = false) {
   path.lineTo(x + dx, y + dy);
 }
 
-function piecePath(column, row, columns, rows) {
+function pieceEdges(column, row, columns, rows) {
   const verticalOffset = columns * (rows - 1) + row * (columns - 1);
+  return [
+    [0, 0, 1, 0, row === 0 ? -1 : (row - 1) * columns + column],
+    [1, 0, 0, 1, column === columns - 1 ? -1 : verticalOffset + column],
+    [1, 1, -1, 0, row === rows - 1 ? -1 : row * columns + column, true],
+    [0, 1, 0, -1, column === 0 ? -1 : verticalOffset + column - 1, true],
+  ];
+}
+
+function piecePath(column, row, columns, rows) {
   const path = new Path2D();
   path.moveTo(0, 0);
-  edge(path, 0, 0, 1, 0, row === 0 ? -1 : (row - 1) * columns + column);
-  edge(path, 1, 0, 0, 1, column === columns - 1 ? -1 : verticalOffset + column);
-  edge(path, 1, 1, -1, 0, row === rows - 1 ? -1 : row * columns + column, true);
-  edge(path, 0, 1, 0, -1, column === 0 ? -1 : verticalOffset + column - 1, true);
+  for (const side of pieceEdges(column, row, columns, rows)) edge(path, ...side);
   path.closePath();
   return path;
+}
+
+function groupOutline(pieces, columns, rows, tileHeight) {
+  const occupied = new Set(pieces.map(({ column, row }) => `${column},${row}`));
+  const outline = new Path2D();
+  for (const { column, row } of pieces) {
+    const exposed = new Path2D();
+    for (const side of pieceEdges(column, row, columns, rows)) {
+      const [x, y, dx, dy] = side;
+      // Find the cell across the edge from this clockwise path.
+      if (occupied.has(`${column + dy},${row - dx}`)) continue;
+      exposed.moveTo(x, y);
+      edge(exposed, ...side);
+    }
+    outline.addPath(exposed, new DOMMatrix().translateSelf(column, row * tileHeight).scaleSelf(1, tileHeight));
+  }
+  return outline;
 }
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
 }
 
-function scatter(count, tileHeight, fieldHeight, seed) {
+function scatter(count, tileHeight, fieldWidth, fieldHeight, seed) {
   const random = puzzleRandom(seed);
   const slots = [];
   const stepY = Math.max(1.18, 1.18 * tileHeight);
-  for (let row = 0; row < 5; row++) {
+  for (let row = 0; row < 6; row++) {
     for (let column = 0; column < 6; column++) {
-      if (row === 2 && column >= 2 && column <= 4) continue;
       slots.push({
-        x: FIELD_WIDTH / 2 + (column - 2.5) * 1.42 + (random() - 0.5) * 0.17,
-        y: fieldHeight / 2 + (row - 2) * stepY + (random() - 0.5) * (stepY - 1.08 * tileHeight),
+        x: fieldWidth / 2 + (column - 2.5) * 1.42 + (random() - 0.5) * 0.17,
+        y: fieldHeight / 2 + (row - 2.5) * stepY + (random() - 0.5) * (stepY - 1.08 * tileHeight),
       });
     }
   }
@@ -77,8 +101,8 @@ function scatter(count, tileHeight, fieldHeight, seed) {
     for (let attempt = 0; attempt < 10; attempt++) {
       const x = spot.x + (random() - 0.5) * 1.9;
       const y = spot.y + (random() - 0.5) * 1.5;
-      if (x < 0.85 || x > FIELD_WIDTH - 0.85 || y < 0.84 * tileHeight || y > fieldHeight - 0.84 * tileHeight) continue;
-      if (Math.abs(x - FIELD_WIDTH / 2) < 1.2 && Math.abs(y - fieldHeight / 2) < 0.65 * tileHeight) continue;
+      if (x < 0.85 || x > fieldWidth - 0.85 || y < 0.84 * tileHeight || y > fieldHeight - 0.84 * tileHeight) continue;
+      if (Math.abs(x - fieldWidth / 2) < 1.2 && Math.abs(y - fieldHeight / 2) < 0.65 * tileHeight) continue;
       if (positions.some((other) => other !== spot && Math.abs(x - other.x) < 1.36 &&
           Math.abs(y - other.y) < 1.48 * tileHeight)) continue;
       spot.x = x;
@@ -90,12 +114,13 @@ function scatter(count, tileHeight, fieldHeight, seed) {
 }
 
 class PuzzleBoard {
-  constructor(element, canDrag, onJoined, onRejected) {
+  constructor(element, canDrag, onJoined, onRejected, onMoved) {
     this.canvas = element.querySelector('.board-canvas');
     this.ctx = this.canvas.getContext('2d');
     this.canDrag = canDrag;
     this.onJoined = onJoined;
     this.onRejected = onRejected;
+    this.onMoved = onMoved;
     this.groups = [];
     this.drags = new Map();
     this.panPointers = new Map();
@@ -112,11 +137,12 @@ class PuzzleBoard {
   reset(puzzle, seed) {
     this.cancelAll();
     this.puzzle = puzzle;
-    const { photo, columns, rows } = puzzle;
-    const tileHeight = photo.height * columns / (photo.width * rows);
+    const { ratio, columns, rows } = puzzle;
+    const tileHeight = columns / (ratio * rows);
     this.tileHeight = tileHeight;
-    this.fieldHeight = Math.max(MIN_FIELD_HEIGHT, FIELD_HEIGHT_SCALE * tileHeight);
-    const spots = scatter(columns * rows, tileHeight, this.fieldHeight, seed);
+    this.fieldWidth = MIN_FIELD_WIDTH;
+    this.fieldHeight = MIN_FIELD_HEIGHT * Math.max(1, tileHeight);
+    const spots = scatter(columns * rows, tileHeight, this.fieldWidth, this.fieldHeight, seed);
     this.groups = spots.map((spot, index) => {
       const column = index % columns;
       const row = Math.floor(index / columns);
@@ -128,6 +154,27 @@ class PuzzleBoard {
     });
     this.resetCamera();
     this.invalidate();
+  }
+
+  snapshot() {
+    const held = new Map([...this.drags.values()].map(drag => [drag.group, { x: drag.startX, y: drag.startY }]));
+    return this.groups.map(group => {
+      const { x, y } = held.get(group) ?? group.returning ?? group;
+      return { x, y, pieces: group.pieces.map(({ column, row }) => row * this.puzzle.columns + column) };
+    });
+  }
+
+  restore(groups) {
+    const pieces = this.groups.map(group => group.pieces[0]);
+    if (!Array.isArray(groups) || groups.some(group => !Number.isFinite(group?.x) ||
+        !Number.isFinite(group?.y) || !Array.isArray(group?.pieces) || !group.pieces.length)) return false;
+    const indices = groups.flatMap(group => group.pieces);
+    if (indices.length !== pieces.length || new Set(indices).size !== pieces.length ||
+        indices.some(index => !Number.isInteger(index) || !pieces[index])) return false;
+    this.groups = groups.map(group => this.makeGroup(group.pieces.map(index => pieces[index]), group.x, group.y));
+    if (this.groups.length === 1) this.groups[0].revealStart = 0;
+    this.invalidate();
+    return true;
   }
 
   makeGroup(pieces, x, y) {
@@ -161,10 +208,10 @@ class PuzzleBoard {
 
   resetCamera() {
     if (!this.width || !this.fieldHeight) return;
-    this.baseScale = Math.min(this.width / FIELD_WIDTH, this.height / this.fieldHeight);
+    this.baseScale = Math.min(this.width / this.fieldWidth, this.height / this.fieldHeight);
     this.camera = {
       scale: this.baseScale,
-      x: (this.width - FIELD_WIDTH * this.baseScale) / 2,
+      x: (this.width - this.fieldWidth * this.baseScale) / 2,
       y: (this.height - this.fieldHeight * this.baseScale) / 2,
     };
   }
@@ -182,7 +229,7 @@ class PuzzleBoard {
     const bottomRight = this.world({ x: this.width - 3, y: this.height - 3 });
     return {
       left: Math.max(0.09, topLeft.x), top: Math.max(0.09, topLeft.y),
-      right: Math.min(FIELD_WIDTH - 0.09, bottomRight.x),
+      right: Math.min(this.fieldWidth - 0.09, bottomRight.x),
       bottom: Math.min(this.fieldHeight - 0.09, bottomRight.y),
     };
   }
@@ -271,6 +318,7 @@ class PuzzleBoard {
       return;
     }
     this.connect(drag.group, event.timeStamp);
+    this.onMoved?.();
   }
 
   cancelDrag(pointerId) {
@@ -369,7 +417,7 @@ class PuzzleBoard {
       (length / 2 + pan - 3) / Math.max(fieldSize / 2 - min, max - fieldSize / 2),
     );
     const scaleMax = Math.min(this.baseScale * MAX_ZOOM,
-      cap(this.width, FIELD_WIDTH, xPan, bounds.left, bounds.right),
+      cap(this.width, this.fieldWidth, xPan, bounds.left, bounds.right),
       cap(this.height, this.fieldHeight, yPan, bounds.top, bounds.bottom));
     const desired = startScale * (startDistance ? distance / startDistance : 1);
     const scale = Math.min(scaleMax, Math.max(this.baseScale * MIN_ZOOM, desired));
@@ -380,7 +428,7 @@ class PuzzleBoard {
     };
     this.camera = {
       scale,
-      x: axis(center.x, anchor.x, this.width, FIELD_WIDTH, xPan, bounds.left, bounds.right),
+      x: axis(center.x, anchor.x, this.width, this.fieldWidth, xPan, bounds.left, bounds.right),
       y: axis(center.y, anchor.y, this.height, this.fieldHeight, yPan, bounds.top, bounds.bottom),
     };
     for (const drag of this.drags.values()) {
@@ -394,8 +442,8 @@ class PuzzleBoard {
   connect(group, timestamp) {
     let match;
     let distance = SNAP_DISTANCE;
-    const adjacent = (pieces, other) => pieces.some((a) => other.pieces.some((b) =>
-      Math.abs(a.column - b.column) + Math.abs(a.row - b.row) === 1));
+    const neighbors = (a, b) => Math.abs(a.column - b.column) + Math.abs(a.row - b.row) === 1;
+    const adjacent = (pieces, other) => pieces.some((a) => other.pieces.some((b) => neighbors(a, b)));
     for (const other of this.groups) {
       if (other === group || other.held) continue;
       const gap = Math.hypot(group.x - other.x, (group.y - other.y) / this.tileHeight);
@@ -422,11 +470,22 @@ class PuzzleBoard {
 
     const merged = this.makeGroup(pieces, match.x, match.y);
     this.constrain(merged, merged.x, merged.y);
+    const start = performance.now();
+    const { columns, rows } = this.puzzle;
+    merged.glow = {
+      path: groupOutline(pieces, columns, rows, this.tileHeight),
+      start: start + (this.reducedMotion.matches ? 0 : SNAP_DURATION),
+    };
     if (!this.reducedMotion.matches) {
-      merged.animation = { parts, start: performance.now() };
+      for (const part of parts) part.glow = undefined;
+      merged.animation = { parts, start };
     }
     this.groups = this.groups.filter((other) => !parts.includes(other));
     this.groups.push(merged);
+    if (this.groups.length === 1) {
+      merged.revealStart = merged.glow.start + REVEAL_DELAY;
+      this.cancelAll();
+    }
     this.invalidate();
     this.onJoined(this.groups.length, timestamp);
   }
@@ -439,7 +498,7 @@ class PuzzleBoard {
     });
   }
 
-  drawGroup(group, x, y) {
+  drawGroup(group, x, y, now) {
     const { left, right, top, bottom } = group.edges;
     const { photo, columns, rows } = this.puzzle;
     const resolution = Math.ceil(this.baseScale * this.dpr * MAX_ZOOM);
@@ -463,6 +522,52 @@ class PuzzleBoard {
       group.resolution = resolution;
     }
     this.ctx.drawImage(group.sprite, x + left, y + top, right - left, bottom - top);
+    this.drawGlow(group, x, y, this.camera.scale, now);
+  }
+
+  drawGlow(group, x, y, scale, now) {
+    if (!group.glow) return;
+    const progress = clamp((now - group.glow.start) / SNAP_GLOW_DURATION, 0, 1);
+    if (progress >= 1) {
+      group.glow = undefined;
+      return;
+    }
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = this.reducedMotion.matches ? 0.85 : (1 - progress) ** 1.5;
+    ctx.strokeStyle = '#87ffad';
+    ctx.lineWidth = 2.6 / scale;
+    ctx.lineCap = 'round';
+    ctx.shadowColor = '#36ff7a';
+    ctx.shadowBlur = 12 * this.dpr;
+    ctx.stroke(group.glow.path);
+    ctx.restore();
+    this.invalidate();
+  }
+
+  drawCompleted(group, now) {
+    const { photo, columns, rows } = this.puzzle;
+    const imageHeight = rows * this.tileHeight;
+    const fit = Math.min(this.width / columns, this.height / imageHeight);
+    const progress = this.reducedMotion.matches ? 1 :
+      clamp((now - group.revealStart) / REVEAL_DURATION, 0, 1);
+    const eased = 1 - (1 - progress) ** 3;
+    const { camera } = this;
+    const startX = camera.x + group.x * camera.scale;
+    const startY = camera.y + group.y * camera.scale;
+    const endX = (this.width - columns * fit) / 2;
+    const endY = (this.height - imageHeight * fit) / 2;
+    const scale = camera.scale + (fit - camera.scale) * eased;
+    const x = startX + (endX - startX) * eased;
+    const y = startY + (endY - startY) * eased;
+    this.ctx.drawImage(photo, x, y, columns * scale, imageHeight * scale);
+    this.ctx.save();
+    this.ctx.translate(x, y);
+    this.ctx.scale(scale, scale);
+    this.drawGlow(group, 0, 0, scale, now);
+    this.ctx.restore();
+    if (progress < 1) this.invalidate();
   }
 
   draw(now) {
@@ -470,13 +575,13 @@ class PuzzleBoard {
     ctx.resetTransform();
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.scale(this.canvas.width / this.width, this.canvas.height / this.height);
-    if (this.groups.length === 1 && !this.groups[0].animation) {
-      const { photo } = this.puzzle;
-      const scale = Math.min(this.width / photo.width, this.height / photo.height);
-      const width = photo.width * scale;
-      const height = photo.height * scale;
-      ctx.drawImage(photo, (this.width - width) / 2, (this.height - height) / 2, width, height);
-      return;
+    if (this.groups.length === 1) {
+      const [group] = this.groups;
+      if (!group.animation || now >= group.animation.start + SNAP_DURATION) {
+        group.animation = undefined;
+        this.drawCompleted(group, now);
+        return;
+      }
     }
     ctx.translate(camera.x, camera.y);
     ctx.scale(camera.scale, camera.scale);
@@ -486,7 +591,7 @@ class PuzzleBoard {
         const { x, y, started } = group.returning;
         const progress = clamp((now - started) / 190, 0, 1);
         const eased = 1 - (1 - progress) ** 3;
-        this.drawGroup(group, group.x + (x - group.x) * eased, group.y + (y - group.y) * eased);
+        this.drawGroup(group, group.x + (x - group.x) * eased, group.y + (y - group.y) * eased, now);
         if (progress < 1) this.invalidate();
         else {
           group.x = x;
@@ -501,15 +606,15 @@ class PuzzleBoard {
         if (time < 1) {
           const eased = 1 - (1 - time) ** 3;
           for (const part of parts) {
-            this.drawGroup(part, part.x + (group.x - part.x) * eased, part.y + (group.y - part.y) * eased);
+            this.drawGroup(part, part.x + (group.x - part.x) * eased, part.y + (group.y - part.y) * eased, now);
           }
           this.invalidate();
           continue;
         }
         group.animation = undefined;
       }
-      this.drawGroup(group, group.x, group.y);
+      this.drawGroup(group, group.x, group.y, now);
     }
-    for (const { group } of this.drags.values()) this.drawGroup(group, group.x, group.y);
+    for (const { group } of this.drags.values()) this.drawGroup(group, group.x, group.y, now);
   }
 }

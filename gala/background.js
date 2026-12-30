@@ -36,17 +36,29 @@ function createBackgroundMusic() {
     }).catch(() => {});
   }
 
+  function pause() {
+    active = false;
+    clearInterval(interval);
+    audio.volume = 0;
+    audio.pause();
+    savePosition();
+  }
+
   function fadeOut(done) {
     active = false;
     const stop = () => {
-      audio.pause();
-      savePosition();
+      pause();
       done?.();
     };
-    if (audio.paused || audio.volume === 0) {
-      clearInterval(interval);
-      stop();
-    } else fadeTo(0, 1200, stop);
+    if (audio.paused || audio.volume === 0) stop();
+    else fadeTo(0, 1200, stop);
+  }
+
+  function reset() {
+    try { localStorage.setItem(positionKey, '0'); } catch { /* Storage unavailable. */ }
+    if (audio.readyState >= 1) {
+      try { audio.currentTime = 0; } catch { /* Media is not seekable yet. */ }
+    }
   }
 
   audio.addEventListener('loadedmetadata', () => {
@@ -60,5 +72,5 @@ function createBackgroundMusic() {
   window.game.programMedia('fangxing').then(url => {
     if (url) audio.src = url;
   }).catch(() => {});
-  return { fadeIn, fadeOut };
+  return { fadeIn, fadeOut, pause, reset };
 }
